@@ -1,15 +1,15 @@
 // Breaking rules (spec section 10): pieces come off in reverse order, and the script does the removal itself.
 import { world, type Block, type Player } from "@minecraft/server";
 import { hud } from "./hud.js";
-import { BoardPiece, type Piece } from "./pieces.js";
-import { defer, floorVec, getValidPlayer, guarded } from "./safe.js";
-import { store, type Build } from "./store.js";
-import { Keys, sendMessage, t } from "./text.js";
+import { BoardPiece, type Piece } from "../domain/pieces.js";
+import { store, type Build } from "../domain/store.js";
+import { Safe, Vec } from "../util/safe.js";
+import { Text, Keys } from "../util/text.js";
 
 export class Breaking {
   start(): void {
     world.beforeEvents.playerBreakBlock.subscribe((ev) => {
-      guarded("breaking.before", () => {
+      Safe.guarded("breaking.before", () => {
         if (this.onBreak(ev.block, ev.player)) ev.cancel = true;
       });
     });
@@ -17,7 +17,7 @@ export class Breaking {
 
   // Returns true when the break was taken over by the script (and vanilla must be cancelled)
   private onBreak(block: Block, player: Player): boolean {
-    const cell = floorVec(block.location);
+    const cell = Vec.floor(block.location);
     for (const build of store.buildsAt(block.dimension.id, cell)) {
       const here = build.piecesAt(cell).filter((p) => build.isPlaced(p.id) && p.kind !== "nail");
       if (here.length === 0) continue; // e.g. the ground block of a hole: vanilla breaks it
@@ -27,16 +27,16 @@ export class Breaking {
       const highest = build.highestEffectiveStep();
       const playerId = player.id;
       if (piece.effectiveStep < highest.step) {
-        defer("breaking.deny", () => {
-          const p = getValidPlayer(playerId);
+        Safe.defer("breaking.deny", () => {
+          const p = Safe.player(playerId);
           if (!p) return;
-          sendMessage(p, t(Keys.MSG_REMOVE_FIRST, t(Keys.PIECE(highest.kind))));
+          Text.send(p, Text.t(Keys.MSG_REMOVE_FIRST, Text.t(Keys.PIECE(highest.kind))));
           hud.denied(p);
         });
       } else {
-        defer("breaking.remove", () => {
+        Safe.defer("breaking.remove", () => {
           const current = store.get(build.id);
-          if (current && current.isPlaced(piece.id)) current.remove(piece, getValidPlayer(playerId));
+          if (current && current.isPlaced(piece.id)) current.remove(piece, Safe.player(playerId));
         });
       }
       return true;

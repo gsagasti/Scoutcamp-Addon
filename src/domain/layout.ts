@@ -1,8 +1,8 @@
 // The geometry of the small tent (spec section 4) as data: local axes, the frame that maps them to the world,
 // and the fixed dimensions. The pieces themselves live in pieces.ts.
 import type { Vector3 } from "@minecraft/server";
-import { Items } from "./ids.js";
-import type { CellPos } from "./safe.js";
+import { Items } from "../util/ids.js";
+import { type CellPos } from "../util/safe.js";
 
 export type Facing = "north" | "east" | "south" | "west";
 export const FACINGS: readonly Facing[] = ["north", "east", "south", "west"];

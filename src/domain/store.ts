@@ -2,23 +2,13 @@
 // (place, remove, sync with the world). The Store persists builds in world dynamic properties and indexes
 // their cells.
 import type { Dimension, Player } from "@minecraft/server";
-import { hud } from "./hud.js";
-import { Items, Props, Sounds } from "./ids.js";
+import { hud } from "../systems/hud.js";
+import { Items, Props, Sounds } from "../util/ids.js";
 import { Frame, STEP_COUNT, isFacing, type Facing } from "./layout.js";
 import { layout, spawnItemAt, type Piece } from "./pieces.js";
-import { playSoundAt } from "./sound.js";
-import {
-  cellKey,
-  isInt,
-  isRecord,
-  isStringArray,
-  safeGetDimension,
-  safeGetWorldProperty,
-  safeJsonParse,
-  safeSetWorldProperty,
-  type CellPos,
-} from "./safe.js";
-import { Keys, sendMessage, t } from "./text.js";
+import { Safe, Vec, type CellPos } from "../util/safe.js";
+import { Text, Keys } from "../util/text.js";
+import { Sound } from "../util/sound.js";
 
 export interface BuildData {
   id: string;
@@ -56,7 +46,7 @@ export class Build {
   }
 
   dimension(): Dimension | undefined {
-    return safeGetDimension(this.data.dimension);
+    return Safe.dimension(this.data.dimension);
   }
 
   // ---- state ----
@@ -136,7 +126,7 @@ export class Build {
     const result = piece.canPlace(this);
     if (result !== "ok") {
       if (actor) {
-        sendMessage(actor, t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
+        Text.send(actor, Text.t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
         hud.denied(actor);
       }
       return false;
@@ -147,7 +137,7 @@ export class Build {
     }
     this.setPlaced(piece.id, true);
     const dim = this.dimension();
-    if (dim && piece.kind !== "tent") playSoundAt(dim, this.frame.point(piece.center), piece.sound);
+    if (dim && piece.kind !== "tent") Sound.at(dim, this.frame.point(piece.center), piece.sound);
     this.afterChange(before, actor);
     return true;
   }
@@ -166,8 +156,8 @@ export class Build {
       p.dropReturns(this);
     }
     const dim = this.dimension();
-    if (dim) playSoundAt(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
-    if (actor) sendMessage(actor, t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, t(Keys.PIECE(piece.kind))));
+    if (dim) Sound.at(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
+    if (actor) Text.send(actor, Text.t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, Text.t(Keys.PIECE(piece.kind))));
     this.afterChange(before, actor);
   }
 
@@ -178,10 +168,10 @@ export class Build {
     const dim = this.dimension();
     if (dim) {
       spawnItemAt(dim, Items.PLAN, 1, this.frame.point(stake.center));
-      playSoundAt(dim, this.frame.point(stake.center), Sounds.PLACE_WOOD);
+      Sound.at(dim, this.frame.point(stake.center), Sounds.PLACE_WOOD);
     }
     store.remove(this.id);
-    if (actor) sendMessage(actor, t(Keys.MSG_PLAN_RETURNED));
+    if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
   }
 
   // Debug: erase every placed piece from the world and forget the build
@@ -212,7 +202,7 @@ export class Build {
       if (actor && after.step === before.step && after.done > before.done) {
         const sample = this.layout.ofStep(after.step)[0];
         const dim = this.dimension();
-        if (sample && dim) playSoundAt(dim, actor.location, sample.sound);
+        if (sample && dim) Sound.at(dim, actor.location, sample.sound);
       }
       this.afterChange(before, actor);
     }
@@ -247,12 +237,12 @@ export class Build {
 }
 
 function parseBuild(raw: unknown): BuildData | undefined {
-  if (!isRecord(raw)) return undefined;
+  if (!Safe.isRecord(raw)) return undefined;
   const { id, dimension, origin, facing, owner, placed, complete, tentEntity } = raw;
   if (typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return undefined;
-  if (!isRecord(origin) || !isInt(origin.x) || !isInt(origin.y) || !isInt(origin.z)) return undefined;
+  if (!Safe.isRecord(origin) || !Safe.isInt(origin.x) || !Safe.isInt(origin.y) || !Safe.isInt(origin.z)) return undefined;
   if (!isFacing(facing)) return undefined;
-  if (!isStringArray(placed)) return undefined;
+  if (!Safe.isStringArray(placed)) return undefined;
   if (typeof complete !== "boolean") return undefined;
   if (tentEntity !== undefined && typeof tentEntity !== "string") return undefined;
   const data: BuildData = {
@@ -277,18 +267,18 @@ export class Store {
   load(): void {
     if (this.loaded) return;
     this.loaded = true;
-    const idsRaw = safeGetWorldProperty(Props.BUILD_IDS);
-    const ids = typeof idsRaw === "string" ? safeJsonParse(idsRaw) : undefined;
-    if (!isStringArray(ids)) {
+    const idsRaw = Safe.worldProperty(Props.BUILD_IDS);
+    const ids = typeof idsRaw === "string" ? Safe.json(idsRaw) : undefined;
+    if (!Safe.isStringArray(ids)) {
       if (idsRaw !== undefined) console.warn("[scoutcamp] build list is corrupt; starting empty");
       return;
     }
     for (const id of ids) {
-      const raw = safeGetWorldProperty(Props.BUILD_PREFIX + id);
-      const data = typeof raw === "string" ? parseBuild(safeJsonParse(raw)) : undefined;
+      const raw = Safe.worldProperty(Props.BUILD_PREFIX + id);
+      const data = typeof raw === "string" ? parseBuild(Safe.json(raw)) : undefined;
       if (!data) {
         console.warn(`[scoutcamp] build ${id} is corrupt; discarded`);
-        safeSetWorldProperty(Props.BUILD_PREFIX + id, undefined);
+        Safe.setWorldProperty(Props.BUILD_PREFIX + id, undefined);
         continue;
       }
       this.index(new Build(data));
@@ -306,9 +296,9 @@ export class Store {
 
   // Creates and persists a new build at a frame, owned by a player
   create(dimensionId: string, frame: Frame, ownerId: string): Build {
-    const raw = safeGetWorldProperty(Props.NEXT_ID);
-    const n = isInt(raw) ? raw : 1;
-    safeSetWorldProperty(Props.NEXT_ID, n + 1);
+    const raw = Safe.worldProperty(Props.NEXT_ID);
+    const n = Safe.isInt(raw) ? raw : 1;
+    Safe.setWorldProperty(Props.NEXT_ID, n + 1);
     const build = new Build({ id: `b${n}`, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false });
     this.index(build);
     this.save(build);
@@ -320,18 +310,18 @@ export class Store {
     const build = this.builds.get(id);
     if (!build) return;
     this.unindex(build);
-    safeSetWorldProperty(Props.BUILD_PREFIX + id, undefined);
+    Safe.setWorldProperty(Props.BUILD_PREFIX + id, undefined);
     this.saveIds();
   }
 
   save(build: Build): void {
     if (!this.builds.has(build.id)) return; // cancelled meanwhile
-    safeSetWorldProperty(Props.BUILD_PREFIX + build.id, build.toJSON());
+    Safe.setWorldProperty(Props.BUILD_PREFIX + build.id, build.toJSON());
   }
 
   // Builds whose pieces occupy a world cell
   buildsAt(dimensionId: string, cell: CellPos): Build[] {
-    const ids = this.cellIndex.get(cellKey(dimensionId, cell));
+    const ids = this.cellIndex.get(Vec.key(dimensionId, cell));
     if (!ids) return [];
     const out: Build[] = [];
     for (const id of ids) {
@@ -368,7 +358,7 @@ export class Store {
     this.builds.set(build.id, build);
     for (const p of build.layout.pieces) {
       for (const c of p.cells) {
-        const key = cellKey(build.dimensionId, build.frame.cell(c));
+        const key = Vec.key(build.dimensionId, build.frame.cell(c));
         let set = this.cellIndex.get(key);
         if (!set) {
           set = new Set();
@@ -383,7 +373,7 @@ export class Store {
     this.builds.delete(build.id);
     for (const p of build.layout.pieces) {
       for (const c of p.cells) {
-        const key = cellKey(build.dimensionId, build.frame.cell(c));
+        const key = Vec.key(build.dimensionId, build.frame.cell(c));
         const set = this.cellIndex.get(key);
         if (!set) continue;
         set.delete(build.id);
@@ -393,7 +383,7 @@ export class Store {
   }
 
   private saveIds(): void {
-    safeSetWorldProperty(Props.BUILD_IDS, JSON.stringify([...this.builds.keys()]));
+    Safe.setWorldProperty(Props.BUILD_IDS, JSON.stringify([...this.builds.keys()]));
   }
 }
 

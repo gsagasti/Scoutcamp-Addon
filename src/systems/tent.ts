@@ -1,13 +1,13 @@
 // Taking the tent down: hitting the ridge removes it (the TentPiece does the placing and the entity work).
 import { world, type Player } from "@minecraft/server";
-import { Entities } from "./ids.js";
-import { guarded } from "./safe.js";
-import { store } from "./store.js";
+import { Entities } from "../util/ids.js";
+import { store } from "../domain/store.js";
+import { Safe } from "../util/safe.js";
 
 export class Tent {
   start(): void {
     world.afterEvents.entityHitEntity.subscribe((ev) => {
-      guarded("tent.hit", () => {
+      Safe.guarded("tent.hit", () => {
         const hit = ev.hitEntity;
         if (!hit.isValid || hit.typeId !== Entities.TENT) return;
         const attacker = ev.damagingEntity;

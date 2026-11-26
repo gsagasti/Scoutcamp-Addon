@@ -1,13 +1,13 @@
 // Everything the player sees and hears about a build: action bar, titles, chat progress, celebration and the
 // particle outlines of pending pieces.
 import { system, world, type Player, type Vector3 } from "@minecraft/server";
-import { Config } from "./config.js";
-import { Items, Particles, Sounds } from "./ids.js";
-import { FLOOR_HEIGHT, STEP_COUNT } from "./layout.js";
-import { playSoundAt, playSoundTo } from "./sound.js";
-import { guarded, safeGetMainhand } from "./safe.js";
-import { store, type Build, type StepProgress } from "./store.js";
-import { Keys, counter, setActionBar, showTitle, t, sendMessage } from "./text.js";
+import { Config } from "../util/config.js";
+import { Items, Particles, Sounds } from "../util/ids.js";
+import { FLOOR_HEIGHT, STEP_COUNT } from "../domain/layout.js";
+import { store, type Build, type StepProgress } from "../domain/store.js";
+import { Safe } from "../util/safe.js";
+import { Text, Keys } from "../util/text.js";
+import { Sound } from "../util/sound.js";
 
 const MAX_PARTICLES_PER_BOX = 160;
 const DONE_BAR_TICKS = 1200;
@@ -21,21 +21,21 @@ export class Hud {
   private readonly completedAt = new Map<string, number>();
 
   start(): void {
-    system.runInterval(() => guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
-    system.runInterval(() => guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
+    system.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
+    system.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
   }
 
   // ---- feedback ----
 
   denied(player: Player): void {
-    playSoundTo(player, Sounds.DENIED);
+    Sound.to(player, Sounds.DENIED);
   }
 
   // Action bar text for a build's progress
   barFor(progress: StepProgress) {
-    if (progress.step > STEP_COUNT) return t(Keys.BAR_DONE);
-    if (progress.step === 1 || progress.step === STEP_COUNT) return t(Keys.BAR_STEP(progress.step));
-    return t(Keys.BAR_STEP(progress.step), String(progress.done)); // the lang text carries "/total"
+    if (progress.step > STEP_COUNT) return Text.t(Keys.BAR_DONE);
+    if (progress.step === 1 || progress.step === STEP_COUNT) return Text.t(Keys.BAR_STEP(progress.step));
+    return Text.t(Keys.BAR_STEP(progress.step), String(progress.done)); // the lang text carries "/total"
   }
 
   // Called after any change of a build: step completed → sound + title for everyone near; otherwise a short
@@ -44,12 +44,12 @@ export class Hud {
     const after = build.progress();
     if (after.step > before.step && after.step <= STEP_COUNT) {
       const dim = build.dimension();
-      if (dim) playSoundAt(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
-      const done = t(Keys.TITLE_STEP_DONE, t(Keys.STEP_NAME(before.step)));
-      const next = t(Keys.TITLE_NEXT, t(Keys.STEP_NAME(after.step)));
-      for (const p of this.playersNear(build, Config.HUD_RANGE)) showTitle(p, done, next);
+      if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
+      const done = Text.t(Keys.TITLE_STEP_DONE, Text.t(Keys.STEP_NAME(before.step)));
+      const next = Text.t(Keys.TITLE_NEXT, Text.t(Keys.STEP_NAME(after.step)));
+      for (const p of this.playersNear(build, Config.HUD_RANGE)) Text.title(p, done, next);
     } else if (actor && after.step === before.step && after.done !== before.done && after.step <= STEP_COUNT) {
-      sendMessage(actor, t(Keys.MSG_PROGRESS, t(Keys.STEP_NAME(after.step)), counter(after.done, after.total)));
+      Text.send(actor, Text.t(Keys.MSG_PROGRESS, Text.t(Keys.STEP_NAME(after.step)), Text.counter(after.done, after.total)));
     }
   }
 
@@ -59,7 +59,7 @@ export class Hud {
     const dim = build.dimension();
     const c = build.frame.platformCenter(FLOOR_HEIGHT + 1);
     if (dim) {
-      playSoundAt(dim, c, Sounds.TENT_DONE);
+      Sound.at(dim, c, Sounds.TENT_DONE);
       for (let i = 0; i < 24; i++) {
         try {
           dim.spawnParticle("minecraft:villager_happy", { x: c.x + (Math.random() - 0.5) * 4, y: c.y + Math.random() * 2.5, z: c.z + (Math.random() - 0.5) * 4 });
@@ -68,8 +68,8 @@ export class Hud {
         }
       }
     }
-    for (const p of this.playersNear(build, Config.MARKS_RANGE)) showTitle(p, t(Keys.TITLE_FINISHED), t(Keys.TITLE_FINISHED_SUB));
-    if (actor) sendMessage(actor, t(Keys.BAR_DONE));
+    for (const p of this.playersNear(build, Config.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
+    if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
   }
 
   playersNear(build: Build, range: number): Player[] {
@@ -124,16 +124,16 @@ export class Hud {
   private updateBars(): void {
     for (const player of world.getAllPlayers()) {
       if (!player.isValid) continue;
-      if (safeGetMainhand(player)?.typeId === Items.PLAN) continue; // the preview owns the bar
+      if (Safe.mainhand(player)?.typeId === Items.PLAN) continue; // the preview owns the bar
       const build = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, true);
       if (build) {
-        setActionBar(player, this.barFor(build.progress()));
+        Text.actionBar(player, this.barFor(build.progress()));
         continue;
       }
       const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
       if (done && done.data.complete) {
         const when = this.completedAt.get(done.id);
-        if (when !== undefined && system.currentTick - when < DONE_BAR_TICKS) setActionBar(player, t(Keys.BAR_DONE));
+        if (when !== undefined && system.currentTick - when < DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
       }
     }
   }

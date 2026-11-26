@@ -1,25 +1,14 @@
-// All user-facing text goes through lang keys (RP texts/*.lang). This module only builds RawMessages.
+// All user-facing text goes through lang keys (RP texts/*.lang). Text only builds and sends RawMessages.
 import type { Player, RawMessage } from "@minecraft/server";
 import { Items } from "./ids.js";
 
 export type Arg = string | number | RawMessage;
 
-function toRaw(a: Arg): RawMessage {
-  if (typeof a === "object") return a;
-  return { text: String(a) };
-}
-
-// { translate: key, with: { rawtext: [...] } }  — params are %s / %1$s %2$s in the lang file
-export function t(key: string, ...args: Arg[]): RawMessage {
-  if (args.length === 0) return { translate: key };
-  return { translate: key, with: { rawtext: args.map(toRaw) } };
-}
-
 export const Keys = {
   // Action bar
   BAR_PREVIEW_OK: "scoutcamp.bar.preview_ok",
   BAR_PREVIEW_BAD: "scoutcamp.bar.preview_bad", // %s reason
-  BAR_STEP: (step: number): string => `scoutcamp.bar.step${step}`, // steps 2..9 take %s = count; 10 has none
+  BAR_STEP: (step: number): string => `scoutcamp.bar.step${step}`, // steps 2..9 take %s = count; 1 and 10 have none
   BAR_DONE: "scoutcamp.bar.done",
 
   // Step names (1..10)
@@ -74,47 +63,59 @@ export const Keys = {
   DEBUG_NO_PLAYER: "scoutcamp.debug.no_player",
 } as const;
 
-// Localized item name (vanilla key format for addon items: item.<id>)
-export function itemName(itemId: string): RawMessage {
-  if (itemId === Items.LADDER) return { translate: "tile.ladder.name" };
-  return { translate: `item.${itemId}` };
-}
-
-// "x/y" counter
-export function counter(done: number, total: number): string {
-  return `${done}/${total}`;
-}
-
-export function recipeOf(itemId: string): RawMessage {
-  const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
-  return t(Keys.RECIPE(short));
-}
-
-export function sendMessage(player: Player, msg: RawMessage): void {
-  try {
-    player.sendMessage(msg);
-  } catch {
-    // player gone
+export class Text {
+  // { translate: key, with: { rawtext: [...] } } — params are %s / %1$s %2$s in the lang file
+  static t(key: string, ...args: Arg[]): RawMessage {
+    if (args.length === 0) return { translate: key };
+    return { translate: key, with: { rawtext: args.map(Text.raw) } };
   }
-}
 
-export function setActionBar(player: Player, msg: RawMessage): void {
-  try {
-    player.onScreenDisplay.setActionBar(msg);
-  } catch {
-    // player gone
+  private static raw(a: Arg): RawMessage {
+    return typeof a === "object" ? a : { text: String(a) };
   }
-}
 
-export function showTitle(player: Player, title: RawMessage, subtitle?: RawMessage): void {
-  try {
-    player.onScreenDisplay.setTitle(title, {
-      fadeInDuration: 5,
-      stayDuration: 40,
-      fadeOutDuration: 10,
-      ...(subtitle ? { subtitle } : {}),
-    });
-  } catch {
-    // player gone
+  // Localized item name (vanilla key format for addon items: item.<id>)
+  static itemName(itemId: string): RawMessage {
+    if (itemId === Items.LADDER) return { translate: "tile.ladder.name" };
+    return { translate: `item.${itemId}` };
+  }
+
+  static recipeOf(itemId: string): RawMessage {
+    const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
+    return Text.t(Keys.RECIPE(short));
+  }
+
+  // "x/y"
+  static counter(done: number, total: number): string {
+    return `${done}/${total}`;
+  }
+
+  static send(player: Player, msg: RawMessage): void {
+    try {
+      player.sendMessage(msg);
+    } catch {
+      // player gone
+    }
+  }
+
+  static actionBar(player: Player, msg: RawMessage): void {
+    try {
+      player.onScreenDisplay.setActionBar(msg);
+    } catch {
+      // player gone
+    }
+  }
+
+  static title(player: Player, title: RawMessage, subtitle?: RawMessage): void {
+    try {
+      player.onScreenDisplay.setTitle(title, {
+        fadeInDuration: 5,
+        stayDuration: 40,
+        fadeOutDuration: 10,
+        ...(subtitle ? { subtitle } : {}),
+      });
+    } catch {
+      // player gone
+    }
   }
 }

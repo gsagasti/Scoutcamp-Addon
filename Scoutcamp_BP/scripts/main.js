@@ -1,13 +1,13 @@
 // src/main.ts
 import { ItemStack as ItemStack4, system as system7, world as world8 } from "@minecraft/server";
 
-// src/breaking.ts
+// src/systems/breaking.ts
 import { world as world4 } from "@minecraft/server";
 
-// src/hud.ts
+// src/systems/hud.ts
 import { system as system3, world as world3 } from "@minecraft/server";
 
-// src/config.ts
+// src/util/config.ts
 var Config = {
   // Aiming
   USE_RAY_MAX_DISTANCE: 6,
@@ -41,7 +41,7 @@ var Config = {
   MAX_FLOOR_HEIGHT: 3
 };
 
-// src/ids.ts
+// src/util/ids.ts
 var Blocks = {
   STAKE: "scoutcamp:plan_stake",
   POST: "scoutcamp:post",
@@ -109,7 +109,7 @@ var ScriptEvents = {
   STATUS: "scoutcamp:status"
 };
 
-// src/layout.ts
+// src/domain/layout.ts
 var FACINGS = ["north", "east", "south", "west"];
 var STEP_COUNT = 10;
 var STEP_ITEM = {
@@ -244,147 +244,10 @@ function boxesOverlap(a, b) {
   return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
 }
 
-// src/sound.ts
-function playSoundTo(player, sound) {
-  try {
-    player.playSound(sound.id, { pitch: sound.pitch, volume: 1 });
-  } catch {
-  }
-}
-function playSoundAt(dimension, location, sound) {
-  try {
-    dimension.playSound(sound.id, location, { pitch: sound.pitch, volume: 1 });
-  } catch {
-  }
-}
-
-// src/safe.ts
-import {
-  world,
-  system,
-  EquipmentSlot
-} from "@minecraft/server";
-function floorVec(v) {
-  return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
-}
-function cellKey(dimensionId, p) {
-  return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
-}
-function distance(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-}
-function guarded(label, fn) {
-  try {
-    fn();
-  } catch (e) {
-    console.warn(`[scoutcamp] ${label}: ${String(e)}`);
-  }
-}
-function defer(label, fn) {
-  system.run(() => guarded(label, fn));
-}
-function safeGetDimension(id) {
-  try {
-    return world.getDimension(id);
-  } catch {
-    return void 0;
-  }
-}
-function inHeightRange(dimension, y) {
-  try {
-    const r = dimension.heightRange;
-    return y >= r.min && y < r.max;
-  } catch {
-    return false;
-  }
-}
-function safeGetBlock(dimension, pos) {
-  try {
-    if (!inHeightRange(dimension, Math.floor(pos.y))) return void 0;
-    const block = dimension.getBlock(pos);
-    if (!block || !block.isValid) return void 0;
-    return block;
-  } catch {
-    return void 0;
-  }
-}
-function getValidPlayer(id) {
-  try {
-    for (const p of world.getAllPlayers()) {
-      if (p.id === id && p.isValid) return p;
-    }
-  } catch {
-  }
-  return void 0;
-}
-function getValidEntity(id) {
-  try {
-    const e = world.getEntity(id);
-    return e && e.isValid ? e : void 0;
-  } catch {
-    return void 0;
-  }
-}
-function safeGetInventory(player) {
-  try {
-    const inv = player.getComponent("minecraft:inventory");
-    const c = inv?.container;
-    return c && c.isValid ? c : void 0;
-  } catch {
-    return void 0;
-  }
-}
-function safeGetMainhand(player) {
-  try {
-    return player.getComponent("minecraft:equippable")?.getEquipment(EquipmentSlot.Mainhand);
-  } catch {
-    return void 0;
-  }
-}
-function safeSetMainhand(player, item) {
-  try {
-    return player.getComponent("minecraft:equippable")?.setEquipment(EquipmentSlot.Mainhand, item) === true;
-  } catch {
-    return false;
-  }
-}
-function safeJsonParse(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return void 0;
-  }
-}
-function safeGetWorldProperty(key) {
-  try {
-    return world.getDynamicProperty(key);
-  } catch {
-    return void 0;
-  }
-}
-function safeSetWorldProperty(key, value) {
-  try {
-    world.setDynamicProperty(key, value);
-    return true;
-  } catch (e) {
-    console.warn(`[scoutcamp] setDynamicProperty ${key}: ${String(e)}`);
-    return false;
-  }
-}
-function isRecord(v) {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function isInt(v) {
-  return typeof v === "number" && Number.isInteger(v);
-}
-function isStringArray(v) {
-  return Array.isArray(v) && v.every((x) => typeof x === "string");
-}
-
-// src/pieces.ts
+// src/domain/pieces.ts
 import { BlockPermutation, ItemStack as ItemStack2, LiquidType } from "@minecraft/server";
 
-// src/carry.ts
+// src/systems/carry.ts
 import {
   ItemLockMode,
   ItemStack,
@@ -392,22 +255,145 @@ import {
   world as world2
 } from "@minecraft/server";
 
-// src/text.ts
-function toRaw(a) {
-  if (typeof a === "object") return a;
-  return { text: String(a) };
-}
-function t(key, ...args) {
-  if (args.length === 0) return { translate: key };
-  return { translate: key, with: { rawtext: args.map(toRaw) } };
-}
+// src/util/safe.ts
+import {
+  world,
+  system,
+  EquipmentSlot
+} from "@minecraft/server";
+var Vec = class {
+  static floor(v) {
+    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
+  }
+  static key(dimensionId, p) {
+    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
+  }
+  static distance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  }
+  static center(p) {
+    return { x: p.x + 0.5, y: p.y + 0.5, z: p.z + 0.5 };
+  }
+};
+var Safe = class _Safe {
+  // Runs fn and logs instead of throwing. Used around every event handler and interval body.
+  static guarded(label, fn) {
+    try {
+      fn();
+    } catch (e) {
+      console.warn(`[scoutcamp] ${label}: ${String(e)}`);
+    }
+  }
+  // Defers a world change out of a before-event (read-only) context
+  static defer(label, fn) {
+    system.run(() => _Safe.guarded(label, fn));
+  }
+  static dimension(id) {
+    try {
+      return world.getDimension(id);
+    } catch {
+      return void 0;
+    }
+  }
+  static inHeightRange(dimension, y) {
+    try {
+      const r = dimension.heightRange;
+      return y >= r.min && y < r.max;
+    } catch {
+      return false;
+    }
+  }
+  // undefined when the chunk is not loaded, the position is out of the world or the API throws
+  static block(dimension, pos) {
+    try {
+      if (!_Safe.inHeightRange(dimension, Math.floor(pos.y))) return void 0;
+      const block = dimension.getBlock(pos);
+      return block && block.isValid ? block : void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  // A player by id, only while they are still in the world
+  static player(id) {
+    try {
+      for (const p of world.getAllPlayers()) if (p.id === id && p.isValid) return p;
+    } catch {
+    }
+    return void 0;
+  }
+  static entity(id) {
+    try {
+      const e = world.getEntity(id);
+      return e && e.isValid ? e : void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  static inventory(player) {
+    try {
+      const c = player.getComponent("minecraft:inventory")?.container;
+      return c && c.isValid ? c : void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  static mainhand(player) {
+    try {
+      return player.getComponent("minecraft:equippable")?.getEquipment(EquipmentSlot.Mainhand);
+    } catch {
+      return void 0;
+    }
+  }
+  static setMainhand(player, item) {
+    try {
+      return player.getComponent("minecraft:equippable")?.setEquipment(EquipmentSlot.Mainhand, item) === true;
+    } catch {
+      return false;
+    }
+  }
+  static json(text) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return void 0;
+    }
+  }
+  static worldProperty(key) {
+    try {
+      return world.getDynamicProperty(key);
+    } catch {
+      return void 0;
+    }
+  }
+  static setWorldProperty(key, value) {
+    try {
+      world.setDynamicProperty(key, value);
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] setDynamicProperty ${key}: ${String(e)}`);
+      return false;
+    }
+  }
+  // Shape checks for data parsed from JSON
+  static isRecord(v) {
+    return typeof v === "object" && v !== null && !Array.isArray(v);
+  }
+  static isInt(v) {
+    return typeof v === "number" && Number.isInteger(v);
+  }
+  static isStringArray(v) {
+    return Array.isArray(v) && v.every((x) => typeof x === "string");
+  }
+};
+
+// src/util/text.ts
 var Keys = {
   // Action bar
   BAR_PREVIEW_OK: "scoutcamp.bar.preview_ok",
   BAR_PREVIEW_BAD: "scoutcamp.bar.preview_bad",
   // %s reason
   BAR_STEP: (step) => `scoutcamp.bar.step${step}`,
-  // steps 2..9 take %s = count; 10 has none
+  // steps 2..9 take %s = count; 1 and 10 have none
   BAR_DONE: "scoutcamp.bar.done",
   // Step names (1..10)
   STEP_NAME: (step) => `scoutcamp.step.${step}`,
@@ -464,42 +450,72 @@ var Keys = {
   DEBUG_NO_PERMISSION: "scoutcamp.debug.no_permission",
   DEBUG_NO_PLAYER: "scoutcamp.debug.no_player"
 };
-function itemName(itemId) {
-  if (itemId === Items.LADDER) return { translate: "tile.ladder.name" };
-  return { translate: `item.${itemId}` };
-}
-function counter(done, total) {
-  return `${done}/${total}`;
-}
-function recipeOf(itemId) {
-  const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
-  return t(Keys.RECIPE(short));
-}
-function sendMessage(player, msg) {
-  try {
-    player.sendMessage(msg);
-  } catch {
+var Text = class _Text {
+  // { translate: key, with: { rawtext: [...] } } — params are %s / %1$s %2$s in the lang file
+  static t(key, ...args) {
+    if (args.length === 0) return { translate: key };
+    return { translate: key, with: { rawtext: args.map(_Text.raw) } };
   }
-}
-function setActionBar(player, msg) {
-  try {
-    player.onScreenDisplay.setActionBar(msg);
-  } catch {
+  static raw(a) {
+    return typeof a === "object" ? a : { text: String(a) };
   }
-}
-function showTitle(player, title, subtitle) {
-  try {
-    player.onScreenDisplay.setTitle(title, {
-      fadeInDuration: 5,
-      stayDuration: 40,
-      fadeOutDuration: 10,
-      ...subtitle ? { subtitle } : {}
-    });
-  } catch {
+  // Localized item name (vanilla key format for addon items: item.<id>)
+  static itemName(itemId) {
+    if (itemId === Items.LADDER) return { translate: "tile.ladder.name" };
+    return { translate: `item.${itemId}` };
   }
-}
+  static recipeOf(itemId) {
+    const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
+    return _Text.t(Keys.RECIPE(short));
+  }
+  // "x/y"
+  static counter(done, total) {
+    return `${done}/${total}`;
+  }
+  static send(player, msg) {
+    try {
+      player.sendMessage(msg);
+    } catch {
+    }
+  }
+  static actionBar(player, msg) {
+    try {
+      player.onScreenDisplay.setActionBar(msg);
+    } catch {
+    }
+  }
+  static title(player, title, subtitle) {
+    try {
+      player.onScreenDisplay.setTitle(title, {
+        fadeInDuration: 5,
+        stayDuration: 40,
+        fadeOutDuration: 10,
+        ...subtitle ? { subtitle } : {}
+      });
+    } catch {
+    }
+  }
+};
 
-// src/carry.ts
+// src/util/sound.ts
+var Sound = class {
+  // Only this player hears it (feedback for their own action)
+  static to(player, sound) {
+    try {
+      player.playSound(sound.id, { pitch: sound.pitch, volume: 1 });
+    } catch {
+    }
+  }
+  // Everybody nearby hears it (a piece being placed)
+  static at(dimension, location, sound) {
+    try {
+      dimension.playSound(sound.id, location, { pitch: sound.pitch, volume: 1 });
+    } catch {
+    }
+  }
+};
+
+// src/systems/carry.ts
 var SLOWNESS = "slowness";
 var SLOWNESS_TICKS = Config.CARRY_INTERVAL_TICKS * 3 + 10;
 var HOTBAR_SIZE = 9;
@@ -517,7 +533,7 @@ function makeCarriedLog() {
   return item;
 }
 function isHotbarSlot(v) {
-  return isInt(v) && v >= 0 && v < HOTBAR_SIZE;
+  return Safe.isInt(v) && v >= 0 && v < HOTBAR_SIZE;
 }
 function safeGetItem(inv, slot) {
   try {
@@ -557,29 +573,29 @@ var Carry = class {
     if (this.started) return;
     this.started = true;
     world2.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
-      guarded("carry.interact", () => {
+      Safe.guarded("carry.interact", () => {
         if (ev.target.typeId !== Entities.GROUND_LOG) return;
         ev.cancel = true;
         const playerId = ev.player.id;
         const entityId = ev.target.id;
-        defer("carry.pickUp", () => this.pickUp(playerId, entityId));
+        Safe.defer("carry.pickUp", () => this.pickUp(playerId, entityId));
       });
     });
     world2.afterEvents.entityDie.subscribe(
       (ev) => {
-        guarded("carry.die", () => this.onDeath(ev.deadEntity.id));
+        Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id));
       },
       { entityTypes: ["minecraft:player"] }
     );
     world2.afterEvents.playerSpawn.subscribe((ev) => {
       if (!ev.initialSpawn) return;
-      guarded("carry.spawn", () => this.revalidate(ev.player));
+      Safe.guarded("carry.spawn", () => this.revalidate(ev.player));
     });
     world2.afterEvents.playerLeave.subscribe((ev) => {
       this.slots.delete(ev.playerId);
     });
-    system2.runInterval(() => guarded("carry.tick", () => this.tick()), Config.CARRY_INTERVAL_TICKS);
-    guarded("carry.start", () => {
+    system2.runInterval(() => Safe.guarded("carry.tick", () => this.tick()), Config.CARRY_INTERVAL_TICKS);
+    Safe.guarded("carry.start", () => {
       for (const p of world2.getAllPlayers()) this.revalidate(p);
     });
   }
@@ -588,14 +604,14 @@ var Carry = class {
     const slot = this.carrySlotOf(player);
     if (slot === void 0) return false;
     if (safeSelectedSlot(player) !== slot) return false;
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     return inv !== void 0 && isCarriedForm(safeGetItem(inv, slot));
   }
   // Removes the carried log from the hand once it has been placed in the build.
   consumeCarriedLog(player) {
     if (!this.isCarrying(player)) return false;
     const slot = this.carrySlotOf(player);
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     if (slot === void 0 || !inv) return false;
     if (!safeSetItem(inv, slot, void 0)) return false;
     this.clearCarry(player);
@@ -603,7 +619,7 @@ var Carry = class {
   }
   // Puts a locked log into the selected slot when it is empty and the player carries nothing.
   giveCarriedLog(player) {
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     const selected = safeSelectedSlot(player);
     if (!inv || selected === void 0) return false;
     if (this.liveCarrySlot(player, inv) !== void 0) return false;
@@ -613,7 +629,7 @@ var Carry = class {
   // Spawns a ground log lying at `location` (feet position). False when the position cannot be read or
   // the spawn fails; the caller must then keep the item form.
   spawnGroundLog(dimension, location, yaw) {
-    if (!safeGetBlock(dimension, location)) return false;
+    if (!Safe.block(dimension, location)) return false;
     try {
       const entity = dimension.spawnEntity(Entities.GROUND_LOG, {
         x: location.x,
@@ -703,21 +719,21 @@ var Carry = class {
   }
   // ---- pick up -----------------------------------------------------------------------------------
   pickUp(playerId, entityId) {
-    const entity = getValidEntity(entityId);
+    const entity = Safe.entity(entityId);
     if (!entity || entity.typeId !== Entities.GROUND_LOG) return;
-    const player = getValidPlayer(playerId);
+    const player = Safe.player(playerId);
     if (!player) return;
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     const selected = safeSelectedSlot(player);
     if (!inv || selected === void 0) return;
     if (this.liveCarrySlot(player, inv) !== void 0) {
-      sendMessage(player, t(Keys.MSG_ALREADY_CARRYING));
-      playSoundTo(player, Sounds.DENIED);
+      Text.send(player, Text.t(Keys.MSG_ALREADY_CARRYING));
+      Sound.to(player, Sounds.DENIED);
       return;
     }
     if (safeGetItem(inv, selected) !== void 0) {
-      sendMessage(player, t(Keys.MSG_HAND_BUSY));
-      playSoundTo(player, Sounds.DENIED);
+      Text.send(player, Text.t(Keys.MSG_HAND_BUSY));
+      Sound.to(player, Sounds.DENIED);
       return;
     }
     if (!this.placeCarriedLog(player, inv, selected)) return;
@@ -729,16 +745,16 @@ var Carry = class {
       this.clearCarry(player);
       return;
     }
-    playSoundTo(player, Sounds.LOG_HANDLE);
-    sendMessage(player, t(Keys.MSG_LOG_TAKEN));
+    Sound.to(player, Sounds.LOG_HANDLE);
+    Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
   }
   // ---- death / reconnect -------------------------------------------------------------------------
   onDeath(playerId) {
-    const player = getValidPlayer(playerId);
+    const player = Safe.player(playerId);
     if (!player) return;
     const slot = this.carrySlotOf(player);
     if (slot === void 0) return;
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     if (!inv) return;
     const item = safeGetItem(inv, slot);
     if (!isLongLog(item)) {
@@ -760,7 +776,7 @@ var Carry = class {
     if (!player.isValid) return;
     const slot = this.carrySlotOf(player);
     if (slot === void 0) return;
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     if (!inv) return;
     const item = safeGetItem(inv, slot);
     if (!isLongLog(item)) {
@@ -783,9 +799,9 @@ var Carry = class {
       return;
     }
     for (const player of players) {
-      guarded("carry.player", () => {
+      Safe.guarded("carry.player", () => {
         if (!player.isValid) return;
-        const inv = safeGetInventory(player);
+        const inv = Safe.inventory(player);
         if (!inv) return;
         this.tickCarried(player, inv);
         this.tickStrays(player, inv);
@@ -829,14 +845,14 @@ var Carry = class {
         if (selected === i) {
           this.setCarry(player, i);
           this.normalizeCarried(player, inv, i, item);
-          playSoundTo(player, Sounds.LOG_HANDLE);
-          sendMessage(player, t(Keys.MSG_LOG_TAKEN));
+          Sound.to(player, Sounds.LOG_HANDLE);
+          Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
           continue;
         }
         if (selected !== void 0 && safeGetItem(inv, selected) === void 0) {
           if (!this.placeCarriedLog(player, inv, selected)) continue;
-          playSoundTo(player, Sounds.LOG_HANDLE);
-          sendMessage(player, t(Keys.MSG_LOG_TAKEN));
+          Sound.to(player, Sounds.LOG_HANDLE);
+          Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
           if (item.amount <= 1) {
             safeSetItem(inv, i, void 0);
             continue;
@@ -863,16 +879,16 @@ var Carry = class {
       rest.amount = remaining;
       safeSetItem(inv, slot, rest);
     }
-    playSoundTo(player, Sounds.LOG_HANDLE);
-    sendMessage(player, t(Keys.MSG_LOG_DROPPED));
+    Sound.to(player, Sounds.LOG_HANDLE);
+    Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
   }
   // Ground form first, then the slot is cleared.
   dropCarried(player, inv, slot) {
     if (!this.dropAtFeet(player)) return;
     safeSetItem(inv, slot, void 0);
     this.clearCarry(player);
-    playSoundTo(player, Sounds.LOG_HANDLE);
-    sendMessage(player, t(Keys.MSG_LOG_DROPPED));
+    Sound.to(player, Sounds.LOG_HANDLE);
+    Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
   }
   // A carried stack is exactly one locked, death-proof log.
   normalizeCarried(player, inv, slot, item) {
@@ -889,7 +905,7 @@ var Carry = class {
 };
 var carry = new Carry();
 
-// src/pieces.ts
+// src/domain/pieces.ts
 function isFreeCell(block) {
   try {
     if (block.isAir) return true;
@@ -1053,7 +1069,7 @@ var Piece = class {
     const out = [];
     for (const local of this.cells) {
       const cell = build.frame.cell(local);
-      const block = safeGetBlock(dim, cell);
+      const block = Safe.block(dim, cell);
       if (!block) return void 0;
       out.push({ local, cell, block });
     }
@@ -1364,7 +1380,7 @@ var TentPiece = class _TentPiece extends Piece {
   }
   canPlace(build) {
     const dim = build.dimension();
-    if (!dim || !safeGetBlock(dim, this.ridge(build))) return "unreadable";
+    if (!dim || !Safe.block(dim, this.ridge(build))) return "unreadable";
     return this.isIntact(build) ? "blocked" : "ok";
   }
   write(build) {
@@ -1384,7 +1400,7 @@ var TentPiece = class _TentPiece extends Piece {
   }
   erase(build) {
     const id = build.data.tentEntity;
-    const entity = id ? getValidEntity(id) : void 0;
+    const entity = id ? Safe.entity(id) : void 0;
     if (entity) {
       try {
         entity.remove();
@@ -1399,7 +1415,7 @@ var TentPiece = class _TentPiece extends Piece {
   isIntact(build) {
     const id = build.data.tentEntity;
     if (!id) return false;
-    const e = getValidEntity(id);
+    const e = Safe.entity(id);
     return e !== void 0 && e.typeId === Entities.TENT;
   }
   dropReturns(build) {
@@ -1446,7 +1462,7 @@ var Layout = class {
 };
 var layout = new Layout();
 
-// src/store.ts
+// src/domain/store.ts
 var Build = class {
   constructor(data) {
     this.data = data;
@@ -1463,7 +1479,7 @@ var Build = class {
     return this.data.dimension;
   }
   dimension() {
-    return safeGetDimension(this.data.dimension);
+    return Safe.dimension(this.data.dimension);
   }
   // ---- state ----
   isPlaced(pieceId) {
@@ -1531,7 +1547,7 @@ var Build = class {
     const result = piece.canPlace(this);
     if (result !== "ok") {
       if (actor) {
-        sendMessage(actor, t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
+        Text.send(actor, Text.t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
         hud.denied(actor);
       }
       return false;
@@ -1542,7 +1558,7 @@ var Build = class {
     }
     this.setPlaced(piece.id, true);
     const dim = this.dimension();
-    if (dim && piece.kind !== "tent") playSoundAt(dim, this.frame.point(piece.center), piece.sound);
+    if (dim && piece.kind !== "tent") Sound.at(dim, this.frame.point(piece.center), piece.sound);
     this.afterChange(before, actor);
     return true;
   }
@@ -1560,8 +1576,8 @@ var Build = class {
       p.dropReturns(this);
     }
     const dim = this.dimension();
-    if (dim) playSoundAt(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
-    if (actor) sendMessage(actor, t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, t(Keys.PIECE(piece.kind))));
+    if (dim) Sound.at(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
+    if (actor) Text.send(actor, Text.t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, Text.t(Keys.PIECE(piece.kind))));
     this.afterChange(before, actor);
   }
   // The stake comes out: the plan goes back to the ground and the build is forgotten
@@ -1571,10 +1587,10 @@ var Build = class {
     const dim = this.dimension();
     if (dim) {
       spawnItemAt(dim, Items.PLAN, 1, this.frame.point(stake.center));
-      playSoundAt(dim, this.frame.point(stake.center), Sounds.PLACE_WOOD);
+      Sound.at(dim, this.frame.point(stake.center), Sounds.PLACE_WOOD);
     }
     store.remove(this.id);
-    if (actor) sendMessage(actor, t(Keys.MSG_PLAN_RETURNED));
+    if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
   }
   // Debug: erase every placed piece from the world and forget the build
   destroy() {
@@ -1603,7 +1619,7 @@ var Build = class {
       if (actor && after.step === before.step && after.done > before.done) {
         const sample = this.layout.ofStep(after.step)[0];
         const dim = this.dimension();
-        if (sample && dim) playSoundAt(dim, actor.location, sample.sound);
+        if (sample && dim) Sound.at(dim, actor.location, sample.sound);
       }
       this.afterChange(before, actor);
     }
@@ -1635,12 +1651,12 @@ var Build = class {
   }
 };
 function parseBuild(raw) {
-  if (!isRecord(raw)) return void 0;
+  if (!Safe.isRecord(raw)) return void 0;
   const { id, dimension, origin, facing, owner, placed, complete, tentEntity } = raw;
   if (typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return void 0;
-  if (!isRecord(origin) || !isInt(origin.x) || !isInt(origin.y) || !isInt(origin.z)) return void 0;
+  if (!Safe.isRecord(origin) || !Safe.isInt(origin.x) || !Safe.isInt(origin.y) || !Safe.isInt(origin.z)) return void 0;
   if (!isFacing(facing)) return void 0;
-  if (!isStringArray(placed)) return void 0;
+  if (!Safe.isStringArray(placed)) return void 0;
   if (typeof complete !== "boolean") return void 0;
   if (tentEntity !== void 0 && typeof tentEntity !== "string") return void 0;
   const data = {
@@ -1663,18 +1679,18 @@ var Store = class {
   load() {
     if (this.loaded) return;
     this.loaded = true;
-    const idsRaw = safeGetWorldProperty(Props.BUILD_IDS);
-    const ids = typeof idsRaw === "string" ? safeJsonParse(idsRaw) : void 0;
-    if (!isStringArray(ids)) {
+    const idsRaw = Safe.worldProperty(Props.BUILD_IDS);
+    const ids = typeof idsRaw === "string" ? Safe.json(idsRaw) : void 0;
+    if (!Safe.isStringArray(ids)) {
       if (idsRaw !== void 0) console.warn("[scoutcamp] build list is corrupt; starting empty");
       return;
     }
     for (const id of ids) {
-      const raw = safeGetWorldProperty(Props.BUILD_PREFIX + id);
-      const data = typeof raw === "string" ? parseBuild(safeJsonParse(raw)) : void 0;
+      const raw = Safe.worldProperty(Props.BUILD_PREFIX + id);
+      const data = typeof raw === "string" ? parseBuild(Safe.json(raw)) : void 0;
       if (!data) {
         console.warn(`[scoutcamp] build ${id} is corrupt; discarded`);
-        safeSetWorldProperty(Props.BUILD_PREFIX + id, void 0);
+        Safe.setWorldProperty(Props.BUILD_PREFIX + id, void 0);
         continue;
       }
       this.index(new Build(data));
@@ -1689,9 +1705,9 @@ var Store = class {
   }
   // Creates and persists a new build at a frame, owned by a player
   create(dimensionId, frame, ownerId) {
-    const raw = safeGetWorldProperty(Props.NEXT_ID);
-    const n = isInt(raw) ? raw : 1;
-    safeSetWorldProperty(Props.NEXT_ID, n + 1);
+    const raw = Safe.worldProperty(Props.NEXT_ID);
+    const n = Safe.isInt(raw) ? raw : 1;
+    Safe.setWorldProperty(Props.NEXT_ID, n + 1);
     const build = new Build({ id: `b${n}`, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false });
     this.index(build);
     this.save(build);
@@ -1702,16 +1718,16 @@ var Store = class {
     const build = this.builds.get(id);
     if (!build) return;
     this.unindex(build);
-    safeSetWorldProperty(Props.BUILD_PREFIX + id, void 0);
+    Safe.setWorldProperty(Props.BUILD_PREFIX + id, void 0);
     this.saveIds();
   }
   save(build) {
     if (!this.builds.has(build.id)) return;
-    safeSetWorldProperty(Props.BUILD_PREFIX + build.id, build.toJSON());
+    Safe.setWorldProperty(Props.BUILD_PREFIX + build.id, build.toJSON());
   }
   // Builds whose pieces occupy a world cell
   buildsAt(dimensionId, cell) {
-    const ids = this.cellIndex.get(cellKey(dimensionId, cell));
+    const ids = this.cellIndex.get(Vec.key(dimensionId, cell));
     if (!ids) return [];
     const out = [];
     for (const id of ids) {
@@ -1745,7 +1761,7 @@ var Store = class {
     this.builds.set(build.id, build);
     for (const p of build.layout.pieces) {
       for (const c of p.cells) {
-        const key = cellKey(build.dimensionId, build.frame.cell(c));
+        const key = Vec.key(build.dimensionId, build.frame.cell(c));
         let set = this.cellIndex.get(key);
         if (!set) {
           set = /* @__PURE__ */ new Set();
@@ -1759,7 +1775,7 @@ var Store = class {
     this.builds.delete(build.id);
     for (const p of build.layout.pieces) {
       for (const c of p.cells) {
-        const key = cellKey(build.dimensionId, build.frame.cell(c));
+        const key = Vec.key(build.dimensionId, build.frame.cell(c));
         const set = this.cellIndex.get(key);
         if (!set) continue;
         set.delete(build.id);
@@ -1768,29 +1784,29 @@ var Store = class {
     }
   }
   saveIds() {
-    safeSetWorldProperty(Props.BUILD_IDS, JSON.stringify([...this.builds.keys()]));
+    Safe.setWorldProperty(Props.BUILD_IDS, JSON.stringify([...this.builds.keys()]));
   }
 };
 var store = new Store();
 
-// src/hud.ts
+// src/systems/hud.ts
 var MAX_PARTICLES_PER_BOX = 160;
 var DONE_BAR_TICKS = 1200;
 var Hud = class {
   completedAt = /* @__PURE__ */ new Map();
   start() {
-    system3.runInterval(() => guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
-    system3.runInterval(() => guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
+    system3.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
+    system3.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
   }
   // ---- feedback ----
   denied(player) {
-    playSoundTo(player, Sounds.DENIED);
+    Sound.to(player, Sounds.DENIED);
   }
   // Action bar text for a build's progress
   barFor(progress) {
-    if (progress.step > STEP_COUNT) return t(Keys.BAR_DONE);
-    if (progress.step === 1 || progress.step === STEP_COUNT) return t(Keys.BAR_STEP(progress.step));
-    return t(Keys.BAR_STEP(progress.step), String(progress.done));
+    if (progress.step > STEP_COUNT) return Text.t(Keys.BAR_DONE);
+    if (progress.step === 1 || progress.step === STEP_COUNT) return Text.t(Keys.BAR_STEP(progress.step));
+    return Text.t(Keys.BAR_STEP(progress.step), String(progress.done));
   }
   // Called after any change of a build: step completed → sound + title for everyone near; otherwise a short
   // progress line for the player who acted
@@ -1798,12 +1814,12 @@ var Hud = class {
     const after = build.progress();
     if (after.step > before.step && after.step <= STEP_COUNT) {
       const dim = build.dimension();
-      if (dim) playSoundAt(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
-      const done = t(Keys.TITLE_STEP_DONE, t(Keys.STEP_NAME(before.step)));
-      const next = t(Keys.TITLE_NEXT, t(Keys.STEP_NAME(after.step)));
-      for (const p of this.playersNear(build, Config.HUD_RANGE)) showTitle(p, done, next);
+      if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
+      const done = Text.t(Keys.TITLE_STEP_DONE, Text.t(Keys.STEP_NAME(before.step)));
+      const next = Text.t(Keys.TITLE_NEXT, Text.t(Keys.STEP_NAME(after.step)));
+      for (const p of this.playersNear(build, Config.HUD_RANGE)) Text.title(p, done, next);
     } else if (actor && after.step === before.step && after.done !== before.done && after.step <= STEP_COUNT) {
-      sendMessage(actor, t(Keys.MSG_PROGRESS, t(Keys.STEP_NAME(after.step)), counter(after.done, after.total)));
+      Text.send(actor, Text.t(Keys.MSG_PROGRESS, Text.t(Keys.STEP_NAME(after.step)), Text.counter(after.done, after.total)));
     }
   }
   // The tent went up: fanfare, particles, final title
@@ -1812,7 +1828,7 @@ var Hud = class {
     const dim = build.dimension();
     const c = build.frame.platformCenter(FLOOR_HEIGHT + 1);
     if (dim) {
-      playSoundAt(dim, c, Sounds.TENT_DONE);
+      Sound.at(dim, c, Sounds.TENT_DONE);
       for (let i = 0; i < 24; i++) {
         try {
           dim.spawnParticle("minecraft:villager_happy", { x: c.x + (Math.random() - 0.5) * 4, y: c.y + Math.random() * 2.5, z: c.z + (Math.random() - 0.5) * 4 });
@@ -1821,8 +1837,8 @@ var Hud = class {
         }
       }
     }
-    for (const p of this.playersNear(build, Config.MARKS_RANGE)) showTitle(p, t(Keys.TITLE_FINISHED), t(Keys.TITLE_FINISHED_SUB));
-    if (actor) sendMessage(actor, t(Keys.BAR_DONE));
+    for (const p of this.playersNear(build, Config.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
+    if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
   }
   playersNear(build, range2) {
     const out = [];
@@ -1870,16 +1886,16 @@ var Hud = class {
   updateBars() {
     for (const player of world3.getAllPlayers()) {
       if (!player.isValid) continue;
-      if (safeGetMainhand(player)?.typeId === Items.PLAN) continue;
+      if (Safe.mainhand(player)?.typeId === Items.PLAN) continue;
       const build = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, true);
       if (build) {
-        setActionBar(player, this.barFor(build.progress()));
+        Text.actionBar(player, this.barFor(build.progress()));
         continue;
       }
       const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
       if (done && done.data.complete) {
         const when = this.completedAt.get(done.id);
-        if (when !== void 0 && system3.currentTick - when < DONE_BAR_TICKS) setActionBar(player, t(Keys.BAR_DONE));
+        if (when !== void 0 && system3.currentTick - when < DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
       }
     }
   }
@@ -1904,18 +1920,18 @@ var Hud = class {
 };
 var hud = new Hud();
 
-// src/breaking.ts
+// src/systems/breaking.ts
 var Breaking = class {
   start() {
     world4.beforeEvents.playerBreakBlock.subscribe((ev) => {
-      guarded("breaking.before", () => {
+      Safe.guarded("breaking.before", () => {
         if (this.onBreak(ev.block, ev.player)) ev.cancel = true;
       });
     });
   }
   // Returns true when the break was taken over by the script (and vanilla must be cancelled)
   onBreak(block, player) {
-    const cell = floorVec(block.location);
+    const cell = Vec.floor(block.location);
     for (const build of store.buildsAt(block.dimension.id, cell)) {
       const here = build.piecesAt(cell).filter((p) => build.isPlaced(p.id) && p.kind !== "nail");
       if (here.length === 0) continue;
@@ -1924,16 +1940,16 @@ var Breaking = class {
       const highest = build.highestEffectiveStep();
       const playerId = player.id;
       if (piece.effectiveStep < highest.step) {
-        defer("breaking.deny", () => {
-          const p = getValidPlayer(playerId);
+        Safe.defer("breaking.deny", () => {
+          const p = Safe.player(playerId);
           if (!p) return;
-          sendMessage(p, t(Keys.MSG_REMOVE_FIRST, t(Keys.PIECE(highest.kind))));
+          Text.send(p, Text.t(Keys.MSG_REMOVE_FIRST, Text.t(Keys.PIECE(highest.kind))));
           hud.denied(p);
         });
       } else {
-        defer("breaking.remove", () => {
+        Safe.defer("breaking.remove", () => {
           const current = store.get(build.id);
-          if (current && current.isPlaced(piece.id)) current.remove(piece, getValidPlayer(playerId));
+          if (current && current.isPlaced(piece.id)) current.remove(piece, Safe.player(playerId));
         });
       }
       return true;
@@ -1964,13 +1980,13 @@ var Breaking = class {
 };
 var breaking = new Breaking();
 
-// src/builder.ts
+// src/systems/builder.ts
 import { system as system5, world as world6 } from "@minecraft/server";
 
-// src/inventory.ts
+// src/util/inventory.ts
 var Inventory = class _Inventory {
   static count(player, itemId) {
-    const container = safeGetInventory(player);
+    const container = Safe.inventory(player);
     return container ? _Inventory.countIn(container, itemId) : 0;
   }
   static countIn(container, itemId) {
@@ -1986,7 +2002,7 @@ var Inventory = class _Inventory {
   }
   // Takes `amount` of an item from anywhere in the inventory; false (and nothing taken) when there is not enough
   static remove(player, itemId, amount) {
-    const container = safeGetInventory(player);
+    const container = Safe.inventory(player);
     if (!container || _Inventory.countIn(container, itemId) < amount) return false;
     let left = amount;
     for (let i = 0; i < container.size && left > 0; i++) {
@@ -2007,34 +2023,34 @@ var Inventory = class _Inventory {
   }
   // Decrements the held stack by one if it is the expected item
   static consumeHeld(player, itemId) {
-    const held = safeGetMainhand(player);
+    const held = Safe.mainhand(player);
     if (!held || held.typeId !== itemId) return false;
     if (held.amount > 1) {
       held.amount -= 1;
-      return safeSetMainhand(player, held);
+      return Safe.setMainhand(player, held);
     }
-    return safeSetMainhand(player, void 0);
+    return Safe.setMainhand(player, void 0);
   }
   // One use of the hammer in hand; it breaks when its durability runs out
   static wearHammer(player) {
-    const held = safeGetMainhand(player);
+    const held = Safe.mainhand(player);
     if (!held || held.typeId !== Items.HAMMER) return;
     try {
       const dur = held.getComponent("minecraft:durability");
       if (!dur) return;
       if (dur.damage + 1 >= dur.maxDurability) {
-        safeSetMainhand(player, void 0);
-        playSoundTo(player, Sounds.TOOL_BREAK);
+        Safe.setMainhand(player, void 0);
+        Sound.to(player, Sounds.TOOL_BREAK);
       } else {
         dur.damage += 1;
-        safeSetMainhand(player, held);
+        Safe.setMainhand(player, held);
       }
     } catch {
     }
   }
 };
 
-// src/preview.ts
+// src/systems/preview.ts
 import { system as system4, world as world5, LiquidType as LiquidType2 } from "@minecraft/server";
 var SiteValidator = class _SiteValidator {
   static REASON_ORDER = ["quota", "height", "unreadable", "uneven", "undiggable", "blocked", "overlap"];
@@ -2062,12 +2078,12 @@ var SiteValidator = class _SiteValidator {
     const badCells = [];
     if (player && store.unfinishedOf(player.id)) reasons.add("quota");
     const box = frame.volumeBox();
-    if (!inHeightRange(dimension, box.min.y) || !inHeightRange(dimension, box.max.y)) return { ok: false, reason: "height", badCells };
+    if (!Safe.inHeightRange(dimension, box.min.y) || !Safe.inHeightRange(dimension, box.max.y)) return { ok: false, reason: "height", badCells };
     const cells = /* @__PURE__ */ new Map();
     for (let u = VOLUME.uMin; u <= VOLUME.uMax; u++) {
       for (let v = VOLUME.vMin; v <= VOLUME.vMax; v++) {
         for (let y = VOLUME.yMin; y <= VOLUME.yMax; y++) {
-          const b = safeGetBlock(dimension, frame.cell({ u, v, y }));
+          const b = Safe.block(dimension, frame.cell({ u, v, y }));
           if (b) cells.set(`${u}|${v}|${y}`, b);
           else reasons.add("unreadable");
         }
@@ -2133,7 +2149,7 @@ var SiteValidator = class _SiteValidator {
 var Preview = class {
   validator = new SiteValidator();
   start() {
-    system4.runInterval(() => guarded("preview.tick", () => this.tick()), Config.PREVIEW_INTERVAL_TICKS);
+    system4.runInterval(() => Safe.guarded("preview.tick", () => this.tick()), Config.PREVIEW_INTERVAL_TICKS);
   }
   // Where the stake would go for what the player is looking at: the air block above the targeted block
   candidateFrame(player) {
@@ -2159,21 +2175,21 @@ var Preview = class {
       return;
     }
     Inventory.consumeHeld(player, Items.PLAN);
-    sendMessage(player, t(Keys.MSG_STAKED));
+    Text.send(player, Text.t(Keys.MSG_STAKED));
   }
   refuse(player, reason) {
-    sendMessage(player, t(Keys.BAR_PREVIEW_BAD, t(Keys.REASON(reason))));
+    Text.send(player, Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(reason))));
     hud.denied(player);
   }
   tick() {
     for (const player of world5.getAllPlayers()) {
-      if (player.isValid && safeGetMainhand(player)?.typeId === Items.PLAN) this.showFor(player);
+      if (player.isValid && Safe.mainhand(player)?.typeId === Items.PLAN) this.showFor(player);
     }
   }
   showFor(player) {
     const frame = this.candidateFrame(player);
     if (!frame) {
-      setActionBar(player, t(Keys.BAR_STEP(1)));
+      Text.actionBar(player, Text.t(Keys.BAR_STEP(1)));
       return;
     }
     const check = this.validator.validate(frame, player.dimension, player);
@@ -2184,24 +2200,24 @@ var Preview = class {
     for (const cell of check.badCells.slice(0, 12)) {
       hud.drawBox(player, { min: { x: cell.x, y: cell.y, z: cell.z }, max: { x: cell.x + 1, y: cell.y + 1, z: cell.z + 1 } }, Particles.RED);
     }
-    if (check.ok) setActionBar(player, t(Keys.BAR_PREVIEW_OK));
-    else setActionBar(player, t(Keys.BAR_PREVIEW_BAD, t(Keys.REASON(check.reason ?? "blocked"))));
+    if (check.ok) Text.actionBar(player, Text.t(Keys.BAR_PREVIEW_OK));
+    else Text.actionBar(player, Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(check.reason ?? "blocked"))));
   }
 };
 var preview = new Preview();
 
-// src/builder.ts
+// src/systems/builder.ts
 var USE_RANGE_TO_BUILD = 14;
 var Builder = class {
   lastUseTick = /* @__PURE__ */ new Map();
   start() {
     world6.afterEvents.itemUse.subscribe((ev) => {
-      guarded("builder.itemUse", () => {
+      Safe.guarded("builder.itemUse", () => {
         if (ev.source.isValid) this.handleUse(ev.source, ev.itemStack);
       });
     });
     world6.afterEvents.playerInteractWithBlock.subscribe((ev) => {
-      guarded("builder.interactBlock", () => {
+      Safe.guarded("builder.interactBlock", () => {
         if (!ev.player.isValid) return;
         const item = ev.beforeItemStack;
         if (item) this.handleUse(ev.player, item);
@@ -2209,14 +2225,14 @@ var Builder = class {
       });
     });
     if (Config.LADDER_PLAN_B) this.subscribeLadderPlanB();
-    world6.afterEvents.playerBreakBlock.subscribe((ev) => guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
-    world6.afterEvents.playerPlaceBlock.subscribe((ev) => guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
-    system5.runInterval(() => guarded("builder.audit", () => this.audit()), Config.AUDIT_INTERVAL_TICKS);
+    world6.afterEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
+    world6.afterEvents.playerPlaceBlock.subscribe((ev) => Safe.guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
+    system5.runInterval(() => Safe.guarded("builder.audit", () => this.audit()), Config.AUDIT_INTERVAL_TICKS);
   }
   // Plan B (spec section 11): the script places the ladder when the item is used near a marked cell
   subscribeLadderPlanB() {
     world6.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
-      guarded("builder.ladderPlanB", () => {
+      Safe.guarded("builder.ladderPlanB", () => {
         if (ev.itemStack?.typeId !== Items.LADDER) return;
         const build = this.nearestBuild(ev.player);
         if (!build || build.currentStep() !== 7) return;
@@ -2224,7 +2240,7 @@ var Builder = class {
         if (!piece) return;
         ev.cancel = true;
         const id = ev.player.id;
-        defer("builder.ladderPlanB.place", () => {
+        Safe.defer("builder.ladderPlanB.place", () => {
           const p = world6.getAllPlayers().find((x) => x.id === id && x.isValid);
           if (p) this.placeWithMaterials(build, piece, p);
         });
@@ -2233,7 +2249,7 @@ var Builder = class {
   }
   syncAt(block, player) {
     for (const build of store.buildsAt(block.dimension.id, block.location)) {
-      system5.run(() => guarded("builder.sync", () => void build.syncWithWorld(player.isValid ? player : void 0)));
+      system5.run(() => Safe.guarded("builder.sync", () => void build.syncWithWorld(player.isValid ? player : void 0)));
     }
   }
   audit() {
@@ -2256,18 +2272,18 @@ var Builder = class {
       return;
     }
     const build = this.nearestBuild(player);
-    if (!build) return this.refuse(player, t(Keys.MSG_NO_BUILD_NEAR));
+    if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
     const step = build.currentStep();
     if (step > STEP_COUNT) return;
-    if (STEP_ITEM[step] !== item.typeId) return this.refuse(player, t(Keys.MSG_WRONG_STEP, t(Keys.STEP_NAME(step))));
-    if (step === 9 && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, t(Keys.MSG_NEED_NAILS));
+    if (STEP_ITEM[step] !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(step))));
+    if (step === 9 && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
     const candidates = build.pendingPieces(step).filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
     const piece = step === STEP_COUNT ? candidates[0] : this.pickByAim(player, build, candidates);
-    if (!piece) return this.refuse(player, t(Keys.MSG_TOO_FAR));
+    if (!piece) return this.refuse(player, Text.t(Keys.MSG_TOO_FAR));
     this.placeWithMaterials(build, piece, player);
   }
   refuse(player, why) {
-    sendMessage(player, why);
+    Text.send(player, why);
     hud.denied(player);
   }
   // Places the piece and takes the materials from the player
@@ -2302,7 +2318,7 @@ var Builder = class {
       const hit = player.getBlockFromViewDirection({ maxDistance: Config.USE_RAY_MAX_DISTANCE, includePassableBlocks: false, includeLiquidBlocks: false });
       if (hit) {
         const hp = { x: hit.block.x + hit.faceLocation.x, y: hit.block.y + hit.faceLocation.y, z: hit.block.z + hit.faceLocation.z };
-        maxD = Math.min(maxD, distance(head, hp) + 0.75);
+        maxD = Math.min(maxD, Vec.distance(head, hp) + 0.75);
       }
     } catch {
     }
@@ -2313,7 +2329,7 @@ var Builder = class {
     for (const piece of candidates) {
       const c = build.frame.point(piece.center);
       for (const s of samples) {
-        const d = distance(c, s);
+        const d = Vec.distance(c, s);
         if (d < bestD) {
           bestD = d;
           best = piece;
@@ -2328,26 +2344,26 @@ var Builder = class {
     if (!build) return;
     const p = build.progress();
     if (p.step > STEP_COUNT) {
-      sendMessage(player, t(Keys.BAR_DONE));
+      Text.send(player, Text.t(Keys.BAR_DONE));
       return;
     }
-    sendMessage(player, t(Keys.MSG_STATUS, String(p.step), t(Keys.STEP_NAME(p.step)), counter(p.done, p.total)));
+    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(p.step)), Text.counter(p.done, p.total)));
     const need = STEP_ITEM[p.step];
     if (!need) return;
-    sendMessage(player, t(Keys.MSG_STATUS_NEED, itemName(need), recipeOf(need)));
-    if (p.step === 9 && safeGetInventory(player)) sendMessage(player, t(Keys.MSG_STATUS_NEED, itemName(Items.NAIL), recipeOf(Items.NAIL)));
+    Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(need), Text.recipeOf(need)));
+    if (p.step === 9 && Safe.inventory(player)) Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(Items.NAIL), Text.recipeOf(Items.NAIL)));
   }
 };
 var builder = new Builder();
 
-// src/debug.ts
+// src/systems/debug.ts
 import { ItemStack as ItemStack3, PlayerPermissionLevel, system as system6 } from "@minecraft/server";
 var NEAR = 32;
 var Debug = class {
   start() {
     system6.afterEvents.scriptEventReceive.subscribe(
       (ev) => {
-        guarded("debug.command", () => {
+        Safe.guarded("debug.command", () => {
           const source = ev.sourceEntity;
           if (!source || source.typeId !== "minecraft:player") {
             console.warn("[scoutcamp] scriptevent needs a player source");
@@ -2356,7 +2372,7 @@ var Debug = class {
           const player = source;
           if (!player.isValid) return;
           if (player.playerPermissionLevel < PlayerPermissionLevel.Operator) {
-            sendMessage(player, t(Keys.DEBUG_NO_PERMISSION));
+            Text.send(player, Text.t(Keys.DEBUG_NO_PERMISSION));
             return;
           }
           this.run(ev.id, player);
@@ -2371,24 +2387,24 @@ var Debug = class {
         return this.kit(player);
       case ScriptEvents.PLAN:
         this.give(player, Items.PLAN, 1);
-        return sendMessage(player, t(Keys.DEBUG_PLAN));
+        return Text.send(player, Text.t(Keys.DEBUG_PLAN));
       case ScriptEvents.SKIP: {
         const build = store.nearest(player.dimension.id, player.location, NEAR, true);
-        if (!build) return sendMessage(player, t(Keys.DEBUG_NO_BUILD));
+        if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
         build.forceStep(player);
-        return sendMessage(player, t(Keys.DEBUG_SKIPPED));
+        return Text.send(player, Text.t(Keys.DEBUG_SKIPPED));
       }
       case ScriptEvents.RESET: {
         const build = this.nearestBuild(player);
-        if (!build) return sendMessage(player, t(Keys.DEBUG_NO_BUILD));
+        if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
         build.destroy();
-        return sendMessage(player, t(Keys.DEBUG_RESET));
+        return Text.send(player, Text.t(Keys.DEBUG_RESET));
       }
       case ScriptEvents.STATUS: {
         const build = this.nearestBuild(player);
-        if (!build) return sendMessage(player, t(Keys.DEBUG_NO_BUILD));
+        if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
         const p = build.progress();
-        return sendMessage(player, t(Keys.DEBUG_STATUS, `step ${p.step} (${p.done}/${p.total}) ${build.toJSON()}`));
+        return Text.send(player, Text.t(Keys.DEBUG_STATUS, `step ${p.step} (${p.done}/${p.total}) ${build.toJSON()}`));
       }
       default:
         return;
@@ -2398,7 +2414,7 @@ var Debug = class {
     return store.nearest(player.dimension.id, player.location, NEAR, false);
   }
   give(player, itemId, amount) {
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     if (!inv) return;
     let left = amount;
     while (left > 0) {
@@ -2429,17 +2445,17 @@ var Debug = class {
       const a = i / 6 * Math.PI * 2;
       carry.spawnGroundLog(player.dimension, { x: base.x + Math.cos(a) * 2.5, y: base.y + 0.5, z: base.z + Math.sin(a) * 2.5 }, a * 180 / Math.PI);
     }
-    sendMessage(player, t(Keys.DEBUG_KIT));
+    Text.send(player, Text.t(Keys.DEBUG_KIT));
   }
 };
 var debug = new Debug();
 
-// src/tent.ts
+// src/systems/tent.ts
 import { world as world7 } from "@minecraft/server";
 var Tent = class {
   start() {
     world7.afterEvents.entityHitEntity.subscribe((ev) => {
-      guarded("tent.hit", () => {
+      Safe.guarded("tent.hit", () => {
         const hit = ev.hitEntity;
         if (!hit.isValid || hit.typeId !== Entities.TENT) return;
         const attacker = ev.damagingEntity;
@@ -2469,24 +2485,24 @@ var ScoutcampAddon = class {
   startModules() {
     if (this.started) return;
     this.started = true;
-    guarded("store.load", () => store.load());
+    Safe.guarded("store.load", () => store.load());
     for (const [name, module] of Object.entries({ carry, builder, preview, hud, breaking, tent, debug })) {
-      guarded(`${name}.start`, () => module.start());
+      Safe.guarded(`${name}.start`, () => module.start());
     }
     console.log("[scoutcamp] started");
   }
   // First visit: one plan and the welcome message (spec section 12)
   welcome(playerId) {
     system7.runTimeout(() => {
-      guarded("welcome", () => {
-        const player = getValidPlayer(playerId);
+      Safe.guarded("welcome", () => {
+        const player = Safe.player(playerId);
         if (!player || player.getDynamicProperty(Props.PLAYER_GOT_PLAN) === true) return;
-        const inv = safeGetInventory(player);
+        const inv = Safe.inventory(player);
         if (!inv) return;
         const rest = inv.addItem(new ItemStack4(Items.PLAN, 1));
         if (rest) player.dimension.spawnItem(rest, player.location);
         player.setDynamicProperty(Props.PLAYER_GOT_PLAN, true);
-        sendMessage(player, t(Keys.MSG_WELCOME));
+        Text.send(player, Text.t(Keys.MSG_WELCOME));
       });
     }, 40);
   }

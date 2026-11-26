@@ -11,19 +11,11 @@ import {
   type Player,
   type Vector3,
 } from "@minecraft/server";
-import { Config } from "./config.js";
-import { Entities, Items, Props, Sounds } from "./ids.js";
-import {
-  defer,
-  getValidEntity,
-  getValidPlayer,
-  guarded,
-  isInt,
-  safeGetBlock,
-  safeGetInventory,
-} from "./safe.js";
-import { playSoundTo } from "./sound.js";
-import { Keys, sendMessage, t } from "./text.js";
+import { Config } from "../util/config.js";
+import { Entities, Items, Props, Sounds } from "../util/ids.js";
+import { Safe } from "../util/safe.js";
+import { Text, Keys } from "../util/text.js";
+import { Sound } from "../util/sound.js";
 
 const SLOWNESS = "slowness";
 // Renewed every cycle; long enough to bridge a skipped tick, short enough to vanish soon after dropping.
@@ -48,7 +40,7 @@ function makeCarriedLog(): ItemStack {
 }
 
 function isHotbarSlot(v: unknown): v is number {
-  return isInt(v) && v >= 0 && v < HOTBAR_SIZE;
+  return Safe.isInt(v) && v >= 0 && v < HOTBAR_SIZE;
 }
 
 function safeGetItem(inv: Container, slot: number): ItemStack | undefined {
@@ -95,25 +87,25 @@ export class Carry {
     this.started = true;
 
     world.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
-      guarded("carry.interact", () => {
+      Safe.guarded("carry.interact", () => {
         if (ev.target.typeId !== Entities.GROUND_LOG) return;
         ev.cancel = true;
         const playerId = ev.player.id;
         const entityId = ev.target.id;
-        defer("carry.pickUp", () => this.pickUp(playerId, entityId));
+        Safe.defer("carry.pickUp", () => this.pickUp(playerId, entityId));
       });
     });
 
     world.afterEvents.entityDie.subscribe(
       (ev) => {
-        guarded("carry.die", () => this.onDeath(ev.deadEntity.id));
+        Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id));
       },
       { entityTypes: ["minecraft:player"] },
     );
 
     world.afterEvents.playerSpawn.subscribe((ev) => {
       if (!ev.initialSpawn) return;
-      guarded("carry.spawn", () => this.revalidate(ev.player));
+      Safe.guarded("carry.spawn", () => this.revalidate(ev.player));
     });
 
     world.afterEvents.playerLeave.subscribe((ev) => {
@@ -121,10 +113,10 @@ export class Carry {
       this.slots.delete(ev.playerId);
     });
 
-    system.runInterval(() => guarded("carry.tick", () => this.tick()), Config.CARRY_INTERVAL_TICKS);
+    system.runInterval(() => Safe.guarded("carry.tick", () => this.tick()), Config.CARRY_INTERVAL_TICKS);
 
     // After /reload the map is empty but the properties survive: pick them up for players already online.
-    guarded("carry.start", () => {
+    Safe.guarded("carry.start", () => {
       for (const p of world.getAllPlayers()) this.revalidate(p);
     });
   }
@@ -134,7 +126,7 @@ export class Carry {
     const slot = this.carrySlotOf(player);
     if (slot === undefined) return false;
     if (safeSelectedSlot(player) !== slot) return false;
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     return inv !== undefined && isCarriedForm(safeGetItem(inv, slot));
   }
 
@@ -142,7 +134,7 @@ export class Carry {
   consumeCarriedLog(player: Player): boolean {
     if (!this.isCarrying(player)) return false;
     const slot = this.carrySlotOf(player);
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     if (slot === undefined || !inv) return false;
     if (!safeSetItem(inv, slot, undefined)) return false;
     this.clearCarry(player);
@@ -151,7 +143,7 @@ export class Carry {
 
   // Puts a locked log into the selected slot when it is empty and the player carries nothing.
   giveCarriedLog(player: Player): boolean {
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     const selected = safeSelectedSlot(player);
     if (!inv || selected === undefined) return false;
     if (this.liveCarrySlot(player, inv) !== undefined) return false;
@@ -162,7 +154,7 @@ export class Carry {
   // Spawns a ground log lying at `location` (feet position). False when the position cannot be read or
   // the spawn fails; the caller must then keep the item form.
   spawnGroundLog(dimension: Dimension, location: Vector3, yaw?: number): boolean {
-    if (!safeGetBlock(dimension, location)) return false;
+    if (!Safe.block(dimension, location)) return false;
     try {
       const entity = dimension.spawnEntity(Entities.GROUND_LOG, {
         x: location.x,
@@ -267,22 +259,22 @@ export class Carry {
   // ---- pick up -----------------------------------------------------------------------------------
 
   private pickUp(playerId: string, entityId: string): void {
-    const entity = getValidEntity(entityId);
+    const entity = Safe.entity(entityId);
     if (!entity || entity.typeId !== Entities.GROUND_LOG) return; // someone else took it first
-    const player = getValidPlayer(playerId);
+    const player = Safe.player(playerId);
     if (!player) return;
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     const selected = safeSelectedSlot(player);
     if (!inv || selected === undefined) return;
 
     if (this.liveCarrySlot(player, inv) !== undefined) {
-      sendMessage(player, t(Keys.MSG_ALREADY_CARRYING));
-      playSoundTo(player, Sounds.DENIED);
+      Text.send(player, Text.t(Keys.MSG_ALREADY_CARRYING));
+      Sound.to(player, Sounds.DENIED);
       return;
     }
     if (safeGetItem(inv, selected) !== undefined) {
-      sendMessage(player, t(Keys.MSG_HAND_BUSY));
-      playSoundTo(player, Sounds.DENIED);
+      Text.send(player, Text.t(Keys.MSG_HAND_BUSY));
+      Sound.to(player, Sounds.DENIED);
       return;
     }
 
@@ -297,18 +289,18 @@ export class Carry {
       this.clearCarry(player);
       return;
     }
-    playSoundTo(player, Sounds.LOG_HANDLE);
-    sendMessage(player, t(Keys.MSG_LOG_TAKEN));
+    Sound.to(player, Sounds.LOG_HANDLE);
+    Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
   }
 
   // ---- death / reconnect -------------------------------------------------------------------------
 
   private onDeath(playerId: string): void {
-    const player = getValidPlayer(playerId);
+    const player = Safe.player(playerId);
     if (!player) return;
     const slot = this.carrySlotOf(player);
     if (slot === undefined) return;
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     if (!inv) return;
     const item = safeGetItem(inv, slot);
     if (!isLongLog(item)) {
@@ -332,7 +324,7 @@ export class Carry {
     if (!player.isValid) return;
     const slot = this.carrySlotOf(player);
     if (slot === undefined) return;
-    const inv = safeGetInventory(player);
+    const inv = Safe.inventory(player);
     if (!inv) return; // inventory not ready: the interval retries
     const item = safeGetItem(inv, slot);
     if (!isLongLog(item)) {
@@ -358,9 +350,9 @@ export class Carry {
       return;
     }
     for (const player of players) {
-      guarded("carry.player", () => {
+      Safe.guarded("carry.player", () => {
         if (!player.isValid) return;
-        const inv = safeGetInventory(player);
+        const inv = Safe.inventory(player);
         if (!inv) return;
         this.tickCarried(player, inv);
         this.tickStrays(player, inv);
@@ -408,15 +400,15 @@ export class Carry {
           // Already in hand, just not locked: lock it in place (surplus units are handled there).
           this.setCarry(player, i);
           this.normalizeCarried(player, inv, i, item);
-          playSoundTo(player, Sounds.LOG_HANDLE);
-          sendMessage(player, t(Keys.MSG_LOG_TAKEN));
+          Sound.to(player, Sounds.LOG_HANDLE);
+          Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
           continue;
         }
         if (selected !== undefined && safeGetItem(inv, selected) === undefined) {
           // Adopt it: create the carried form in the hand first, then take one unit off the stray stack.
           if (!this.placeCarriedLog(player, inv, selected)) continue;
-          playSoundTo(player, Sounds.LOG_HANDLE);
-          sendMessage(player, t(Keys.MSG_LOG_TAKEN));
+          Sound.to(player, Sounds.LOG_HANDLE);
+          Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
           if (item.amount <= 1) {
             safeSetItem(inv, i, undefined);
             continue;
@@ -444,8 +436,8 @@ export class Carry {
       rest.amount = remaining;
       safeSetItem(inv, slot, rest);
     }
-    playSoundTo(player, Sounds.LOG_HANDLE);
-    sendMessage(player, t(Keys.MSG_LOG_DROPPED));
+    Sound.to(player, Sounds.LOG_HANDLE);
+    Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
   }
 
   // Ground form first, then the slot is cleared.
@@ -453,8 +445,8 @@ export class Carry {
     if (!this.dropAtFeet(player)) return; // position not readable: keep the item, retry next cycle
     safeSetItem(inv, slot, undefined);
     this.clearCarry(player);
-    playSoundTo(player, Sounds.LOG_HANDLE);
-    sendMessage(player, t(Keys.MSG_LOG_DROPPED));
+    Sound.to(player, Sounds.LOG_HANDLE);
+    Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
   }
 
   // A carried stack is exactly one locked, death-proof log.

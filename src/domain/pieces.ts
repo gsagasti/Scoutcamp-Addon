@@ -1,11 +1,11 @@
 // The pieces of the build. Each kind is a class that knows its cells, what it consumes and returns, how it is
 // written to and erased from the world, and how to tell whether it is still there. The Build (store.ts) drives them.
 import { BlockPermutation, ItemStack, LiquidType, type Block, type Dimension, type Vector3 } from "@minecraft/server";
-import { carry } from "./carry.js";
-import { Blocks, BlockStates, Entities, Items, Sounds, type SoundSpec } from "./ids.js";
+import { carry } from "../systems/carry.js";
+import { Blocks, BlockStates, Entities, Items, Sounds, type SoundSpec } from "../util/ids.js";
 import { CORNERS, DECK_Y, FLOOR_HEIGHT, LADDER_U, LADDER_V, PX, STAKE_CELL, isFacing, range, yawOfFacing, type Facing, type LocalBox, type LocalCell } from "./layout.js";
-import { getValidEntity, safeGetBlock, type CellPos } from "./safe.js";
 import type { Build } from "./store.js";
+import { Safe, type CellPos } from "../util/safe.js";
 
 export type PieceKind = "stake" | "hole" | "post" | "beam" | "lash" | "joist" | "ladder" | "board" | "nail" | "tent";
 export type JoistState = "none" | "center" | "offset";
@@ -208,7 +208,7 @@ export abstract class Piece {
     const out: CellRead[] = [];
     for (const local of this.cells) {
       const cell = build.frame.cell(local);
-      const block = safeGetBlock(dim, cell);
+      const block = Safe.block(dim, cell);
       if (!block) return undefined;
       out.push({ local, cell, block });
     }
@@ -604,7 +604,7 @@ export class TentPiece extends Piece {
 
   override canPlace(build: Build): PlaceResult {
     const dim = build.dimension();
-    if (!dim || !safeGetBlock(dim, this.ridge(build))) return "unreadable";
+    if (!dim || !Safe.block(dim, this.ridge(build))) return "unreadable";
     return this.isIntact(build) ? "blocked" : "ok";
   }
 
@@ -626,7 +626,7 @@ export class TentPiece extends Piece {
 
   override erase(build: Build): boolean {
     const id = build.data.tentEntity;
-    const entity = id ? getValidEntity(id) : undefined;
+    const entity = id ? Safe.entity(id) : undefined;
     if (entity) {
       try {
         entity.remove();
@@ -643,7 +643,7 @@ export class TentPiece extends Piece {
   override isIntact(build: Build): boolean {
     const id = build.data.tentEntity;
     if (!id) return false;
-    const e = getValidEntity(id);
+    const e = Safe.entity(id);
     return e !== undefined && e.typeId === Entities.TENT;
   }
 

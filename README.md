@@ -17,11 +17,11 @@ Sin experimentos: el addon tiene que funcionar en un mundo nuevo con todos los t
 
 - `Scoutcamp_BP`: behavior pack. Bloques, ítems, entidades, recetas y el script compilado `scripts/main.js` (generado, no se edita a mano).
 - `Scoutcamp_RP`: resource pack. Modelos, texturas, partículas, textos (`en_US`, `es_ES`, `es_MX`).
-- `src/`: código TypeScript, orientado a objetos como Little Helpers.
+- `src/`: código TypeScript, orientado a objetos como Little Helpers, en tres carpetas: `domain/` (qué es una obra y sus piezas), `systems/` (los módulos que reaccionan al juego) y `util/` (ayudas sin estado, también como clases).
   - Dominio: `pieces.ts` tiene la jerarquía `Piece` (una subclase por tipo: `StakePiece`, `HolePiece`, `PostPiece`, `BeamPiece`, `LashPiece`, `JoistPiece`, `LadderPiece`, `BoardPiece`, `NailPiece`, `TentPiece`); cada pieza sabe sus celdas, qué consume y devuelve, cómo escribirse y borrarse del mundo y cómo saber si sigue ahí. `DeckCell` modela los estados del bloque de plataforma. `Layout` es el conjunto de piezas de la carpa chica.
   - `store.ts`: `Build` es la obra (dónde está, qué piezas tiene; coloca, saca, sincroniza con el mundo, salta pasos) y `Store` la persiste e indexa. `layout.ts`: ejes locales, `Frame` (conversión local ↔ mundo) y medidas.
   - Sistemas, cada uno una clase con `start()`: `Builder` (uso de ítems, pieza apuntada, materiales, auditoría), `Preview` + `SiteValidator` (plano), `Carry` (tronco largo), `Breaking` (romper en orden), `Tent` (desarmar la carpa), `Hud` (barra, títulos, marcas, festejo), `Debug` (comandos). `ScoutcampAddon` en `main.ts` los arranca al cargar el mundo.
-  - Ayudas: `safe.ts` (lecturas seguras), `inventory.ts`, `text.ts` (claves de idioma), `sound.ts`, `ids.ts`, `config.ts` (números ajustables, plan B de la escalera).
+  - `util/`: `Safe` (lecturas seguras y guardas de eventos), `Vec`, `Inventory`, `Text` (mensajes por clave de idioma), `Sound`, más `ids.ts` y `config.ts` (identificadores y números ajustables, plan B de la escalera).
 - `tools/`: `gen-textures.mjs` regenera todas las texturas provisorias (sin dependencias); `check-packs.mjs` chequea referencias cruzadas entre packs, modelos, texturas e idiomas.
 - `docs/design.md`: identificadores, estados de bloque, convenciones de modelo y claves de texto.
 

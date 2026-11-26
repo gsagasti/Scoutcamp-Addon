@@ -1,17 +1,18 @@
 // Using items on a build: which build, which step, which pending piece the player is aiming at, what gets
 // consumed. Also the periodic audit that keeps the saved state in line with the world.
 import { system, world, type Block, type ItemStack, type Player, type Vector3 } from "@minecraft/server";
+import type { RawMessage } from "@minecraft/server";
 import { carry } from "./carry.js";
-import { Config } from "./config.js";
+import { Config } from "../util/config.js";
 import { hud } from "./hud.js";
-import { Blocks, Items } from "./ids.js";
-import { Inventory } from "./inventory.js";
-import { STEP_COUNT, STEP_ITEM } from "./layout.js";
-import { NailPiece, type Piece } from "./pieces.js";
+import { Blocks, Items } from "../util/ids.js";
+import { Inventory } from "../util/inventory.js";
+import { STEP_COUNT, STEP_ITEM } from "../domain/layout.js";
+import { NailPiece, type Piece } from "../domain/pieces.js";
 import { preview } from "./preview.js";
-import { defer, distance, guarded, safeGetInventory } from "./safe.js";
-import { store, type Build } from "./store.js";
-import { Keys, counter, itemName, recipeOf, sendMessage, t } from "./text.js";
+import { store, type Build } from "../domain/store.js";
+import { Safe, Vec } from "../util/safe.js";
+import { Text, Keys } from "../util/text.js";
 
 const USE_RANGE_TO_BUILD = 14; // a build counts as "near" when the player is within this distance of its center
 
@@ -20,13 +21,13 @@ export class Builder {
 
   start(): void {
     world.afterEvents.itemUse.subscribe((ev) => {
-      guarded("builder.itemUse", () => {
+      Safe.guarded("builder.itemUse", () => {
         if (ev.source.isValid) this.handleUse(ev.source, ev.itemStack);
       });
     });
 
     world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
-      guarded("builder.interactBlock", () => {
+      Safe.guarded("builder.interactBlock", () => {
         if (!ev.player.isValid) return;
         const item = ev.beforeItemStack;
         if (item) this.handleUse(ev.player, item);
@@ -37,16 +38,16 @@ export class Builder {
     if (Config.LADDER_PLAN_B) this.subscribeLadderPlanB();
 
     // Holes dug and ladders placed or removed by vanilla means: re-count the affected build at once
-    world.afterEvents.playerBreakBlock.subscribe((ev) => guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
-    world.afterEvents.playerPlaceBlock.subscribe((ev) => guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
+    world.afterEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
+    world.afterEvents.playerPlaceBlock.subscribe((ev) => Safe.guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
 
-    system.runInterval(() => guarded("builder.audit", () => this.audit()), Config.AUDIT_INTERVAL_TICKS);
+    system.runInterval(() => Safe.guarded("builder.audit", () => this.audit()), Config.AUDIT_INTERVAL_TICKS);
   }
 
   // Plan B (spec section 11): the script places the ladder when the item is used near a marked cell
   private subscribeLadderPlanB(): void {
     world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
-      guarded("builder.ladderPlanB", () => {
+      Safe.guarded("builder.ladderPlanB", () => {
         if (ev.itemStack?.typeId !== Items.LADDER) return;
         const build = this.nearestBuild(ev.player);
         if (!build || build.currentStep() !== 7) return;
@@ -54,7 +55,7 @@ export class Builder {
         if (!piece) return;
         ev.cancel = true;
         const id = ev.player.id;
-        defer("builder.ladderPlanB.place", () => {
+        Safe.defer("builder.ladderPlanB.place", () => {
           const p = world.getAllPlayers().find((x) => x.id === id && x.isValid);
           if (p) this.placeWithMaterials(build, piece, p);
         });
@@ -64,7 +65,7 @@ export class Builder {
 
   private syncAt(block: Block, player: Player): void {
     for (const build of store.buildsAt(block.dimension.id, block.location)) {
-      system.run(() => guarded("builder.sync", () => void build.syncWithWorld(player.isValid ? player : undefined)));
+      system.run(() => Safe.guarded("builder.sync", () => void build.syncWithWorld(player.isValid ? player : undefined)));
     }
   }
 
@@ -92,21 +93,21 @@ export class Builder {
     }
 
     const build = this.nearestBuild(player);
-    if (!build) return this.refuse(player, t(Keys.MSG_NO_BUILD_NEAR));
+    if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
 
     const step = build.currentStep();
     if (step > STEP_COUNT) return;
-    if (STEP_ITEM[step] !== item.typeId) return this.refuse(player, t(Keys.MSG_WRONG_STEP, t(Keys.STEP_NAME(step))));
-    if (step === 9 && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, t(Keys.MSG_NEED_NAILS));
+    if (STEP_ITEM[step] !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(step))));
+    if (step === 9 && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
 
     const candidates = build.pendingPieces(step).filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
     const piece = step === STEP_COUNT ? candidates[0] : this.pickByAim(player, build, candidates);
-    if (!piece) return this.refuse(player, t(Keys.MSG_TOO_FAR));
+    if (!piece) return this.refuse(player, Text.t(Keys.MSG_TOO_FAR));
     this.placeWithMaterials(build, piece, player);
   }
 
-  private refuse(player: Player, why: ReturnType<typeof t>): void {
-    sendMessage(player, why);
+  private refuse(player: Player, why: RawMessage): void {
+    Text.send(player, why);
     hud.denied(player);
   }
 
@@ -143,7 +144,7 @@ export class Builder {
       const hit = player.getBlockFromViewDirection({ maxDistance: Config.USE_RAY_MAX_DISTANCE, includePassableBlocks: false, includeLiquidBlocks: false });
       if (hit) {
         const hp = { x: hit.block.x + hit.faceLocation.x, y: hit.block.y + hit.faceLocation.y, z: hit.block.z + hit.faceLocation.z };
-        maxD = Math.min(maxD, distance(head, hp) + 0.75);
+        maxD = Math.min(maxD, Vec.distance(head, hp) + 0.75);
       }
     } catch {
       // no hit info
@@ -156,7 +157,7 @@ export class Builder {
     for (const piece of candidates) {
       const c = build.frame.point(piece.center);
       for (const s of samples) {
-        const d = distance(c, s);
+        const d = Vec.distance(c, s);
         if (d < bestD) {
           bestD = d;
           best = piece;
@@ -172,14 +173,14 @@ export class Builder {
     if (!build) return;
     const p = build.progress();
     if (p.step > STEP_COUNT) {
-      sendMessage(player, t(Keys.BAR_DONE));
+      Text.send(player, Text.t(Keys.BAR_DONE));
       return;
     }
-    sendMessage(player, t(Keys.MSG_STATUS, String(p.step), t(Keys.STEP_NAME(p.step)), counter(p.done, p.total)));
+    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(p.step)), Text.counter(p.done, p.total)));
     const need = STEP_ITEM[p.step];
     if (!need) return;
-    sendMessage(player, t(Keys.MSG_STATUS_NEED, itemName(need), recipeOf(need)));
-    if (p.step === 9 && safeGetInventory(player)) sendMessage(player, t(Keys.MSG_STATUS_NEED, itemName(Items.NAIL), recipeOf(Items.NAIL)));
+    Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(need), Text.recipeOf(need)));
+    if (p.step === 9 && Safe.inventory(player)) Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(Items.NAIL), Text.recipeOf(Items.NAIL)));
   }
 }
 

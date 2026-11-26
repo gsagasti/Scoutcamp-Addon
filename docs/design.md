@@ -129,6 +129,7 @@ Scripts never contain user-facing strings: every message is `{ translate: key, w
 Params are `%s` (single) or `%1$s`, `%2$s` (several).
 
 ## Script modules (`src/`)
-Domain: `pieces.ts` (`Piece` hierarchy, `DeckCell`, `Layout`), `store.ts` (`Build`, `Store`), `layout.ts` (axes, `Frame`, sizes).
-Systems (classes with `start()`): `builder.ts`, `preview.ts` (`Preview`, `SiteValidator`), `carry.ts`, `breaking.ts`, `tent.ts`, `hud.ts`, `debug.ts`; `main.ts` (`ScoutcampAddon`).
-Helpers: `safe.ts`, `inventory.ts`, `text.ts`, `sound.ts`, `ids.ts`, `config.ts`. Geometry lives only in `layout.ts` and `pieces.ts`.
+`domain/`: `pieces.ts` (`Piece` hierarchy, `DeckCell`, `Layout`), `store.ts` (`Build`, `Store`), `layout.ts` (axes, `Frame`, sizes).
+`systems/` (classes with `start()`): `builder.ts`, `preview.ts` (`Preview`, `SiteValidator`), `carry.ts`, `breaking.ts`, `tent.ts`, `hud.ts`, `debug.ts`.
+`util/`: `Safe`/`Vec` (safe.ts), `Inventory`, `Text` + `Keys`, `Sound`, `ids.ts`, `config.ts`. `main.ts` holds `ScoutcampAddon`.
+Geometry lives only in `domain/layout.ts` and `domain/pieces.ts`.

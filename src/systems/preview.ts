@@ -1,13 +1,13 @@
 // Plan preview (spec section 8): site validation, the footprint outline while holding the plan, and staking.
 import { system, world, LiquidType, type Block, type Dimension, type Player } from "@minecraft/server";
-import { Config } from "./config.js";
+import { Config } from "../util/config.js";
 import { hud } from "./hud.js";
-import { Items, Particles } from "./ids.js";
-import { CORNERS, FOOTPRINT, Frame, LADDER_U, LADDER_V, STAKE_CELL, VOLUME, boxesOverlap, facingFromYaw, type LocalCell } from "./layout.js";
-import { Inventory } from "./inventory.js";
-import { guarded, inHeightRange, safeGetBlock, safeGetMainhand, type CellPos } from "./safe.js";
-import { store } from "./store.js";
-import { Keys, sendMessage, setActionBar, t } from "./text.js";
+import { Items, Particles } from "../util/ids.js";
+import { CORNERS, FOOTPRINT, Frame, LADDER_U, LADDER_V, STAKE_CELL, VOLUME, boxesOverlap, facingFromYaw, type LocalCell } from "../domain/layout.js";
+import { Inventory } from "../util/inventory.js";
+import { store } from "../domain/store.js";
+import { Safe, type CellPos } from "../util/safe.js";
+import { Text, Keys } from "../util/text.js";
 
 export type Reason = "quota" | "height" | "unreadable" | "uneven" | "undiggable" | "blocked" | "overlap";
 
@@ -47,14 +47,14 @@ export class SiteValidator {
     if (player && store.unfinishedOf(player.id)) reasons.add("quota");
 
     const box = frame.volumeBox();
-    if (!inHeightRange(dimension, box.min.y) || !inHeightRange(dimension, box.max.y)) return { ok: false, reason: "height", badCells };
+    if (!Safe.inHeightRange(dimension, box.min.y) || !Safe.inHeightRange(dimension, box.max.y)) return { ok: false, reason: "height", badCells };
 
     // Read the whole volume once
     const cells = new Map<string, Block>();
     for (let u = VOLUME.uMin; u <= VOLUME.uMax; u++) {
       for (let v = VOLUME.vMin; v <= VOLUME.vMax; v++) {
         for (let y = VOLUME.yMin; y <= VOLUME.yMax; y++) {
-          const b = safeGetBlock(dimension, frame.cell({ u, v, y }));
+          const b = Safe.block(dimension, frame.cell({ u, v, y }));
           if (b) cells.set(`${u}|${v}|${y}`, b);
           else reasons.add("unreadable");
         }
@@ -133,7 +133,7 @@ export class Preview {
   private readonly validator = new SiteValidator();
 
   start(): void {
-    system.runInterval(() => guarded("preview.tick", () => this.tick()), Config.PREVIEW_INTERVAL_TICKS);
+    system.runInterval(() => Safe.guarded("preview.tick", () => this.tick()), Config.PREVIEW_INTERVAL_TICKS);
   }
 
   // Where the stake would go for what the player is looking at: the air block above the targeted block
@@ -162,24 +162,24 @@ export class Preview {
       return;
     }
     Inventory.consumeHeld(player, Items.PLAN);
-    sendMessage(player, t(Keys.MSG_STAKED));
+    Text.send(player, Text.t(Keys.MSG_STAKED));
   }
 
   private refuse(player: Player, reason: string): void {
-    sendMessage(player, t(Keys.BAR_PREVIEW_BAD, t(Keys.REASON(reason))));
+    Text.send(player, Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(reason))));
     hud.denied(player);
   }
 
   private tick(): void {
     for (const player of world.getAllPlayers()) {
-      if (player.isValid && safeGetMainhand(player)?.typeId === Items.PLAN) this.showFor(player);
+      if (player.isValid && Safe.mainhand(player)?.typeId === Items.PLAN) this.showFor(player);
     }
   }
 
   private showFor(player: Player): void {
     const frame = this.candidateFrame(player);
     if (!frame) {
-      setActionBar(player, t(Keys.BAR_STEP(1)));
+      Text.actionBar(player, Text.t(Keys.BAR_STEP(1)));
       return;
     }
     const check = this.validator.validate(frame, player.dimension, player);
@@ -190,8 +190,8 @@ export class Preview {
     for (const cell of check.badCells.slice(0, 12)) {
       hud.drawBox(player, { min: { x: cell.x, y: cell.y, z: cell.z }, max: { x: cell.x + 1, y: cell.y + 1, z: cell.z + 1 } }, Particles.RED);
     }
-    if (check.ok) setActionBar(player, t(Keys.BAR_PREVIEW_OK));
-    else setActionBar(player, t(Keys.BAR_PREVIEW_BAD, t(Keys.REASON(check.reason ?? "blocked"))));
+    if (check.ok) Text.actionBar(player, Text.t(Keys.BAR_PREVIEW_OK));
+    else Text.actionBar(player, Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(check.reason ?? "blocked"))));
   }
 }
 
