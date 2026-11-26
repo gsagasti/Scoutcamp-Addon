@@ -1,0 +1,20 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "scoutcamp:tent",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/tent"
+      },
+      "geometry": {
+        "default": "geometry.scoutcamp.tent"
+      },
+      "render_controllers": [
+        "controller.render.scoutcamp.simple"
+      ]
+    }
+  }
+}

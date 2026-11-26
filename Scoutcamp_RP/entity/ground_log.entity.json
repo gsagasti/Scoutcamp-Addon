@@ -1,0 +1,20 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "scoutcamp:ground_log",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/ground_log"
+      },
+      "geometry": {
+        "default": "geometry.scoutcamp.ground_log"
+      },
+      "render_controllers": [
+        "controller.render.scoutcamp.simple"
+      ]
+    }
+  }
+}

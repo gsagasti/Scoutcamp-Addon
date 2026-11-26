@@ -1,0 +1,12 @@
+{
+  "format_version": "1.21.40",
+  "scoutcamp:plan_stake": {
+    "sound": "wood"
+  },
+  "scoutcamp:post": {
+    "sound": "wood"
+  },
+  "scoutcamp:deck": {
+    "sound": "wood"
+  }
+}

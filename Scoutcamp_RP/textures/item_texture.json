@@ -1,0 +1,30 @@
+{
+  "resource_pack_name": "scoutcamp",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "scoutcamp_tent_plan": {
+      "textures": "textures/items/tent_plan"
+    },
+    "scoutcamp_long_log": {
+      "textures": "textures/items/long_log"
+    },
+    "scoutcamp_joist": {
+      "textures": "textures/items/joist"
+    },
+    "scoutcamp_board": {
+      "textures": "textures/items/board"
+    },
+    "scoutcamp_rope": {
+      "textures": "textures/items/rope"
+    },
+    "scoutcamp_nail": {
+      "textures": "textures/items/nail"
+    },
+    "scoutcamp_hammer": {
+      "textures": "textures/items/hammer"
+    },
+    "scoutcamp_rolled_tent": {
+      "textures": "textures/items/rolled_tent"
+    }
+  }
+}

@@ -1,0 +1,178 @@
+// Cross-checks the packs: JSON validity, referenced geometries/textures/particles/items exist, lang keys complete.
+// Usage: node tools/check-packs.mjs   (exit code 1 when something is missing)
+import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
+import { join, relative, extname } from "node:path";
+
+const root = join(new URL(".", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), "..");
+const BP = join(root, "Scoutcamp_BP");
+const RP = join(root, "Scoutcamp_RP");
+const problems = [];
+const warn = (m) => problems.push(m);
+
+function walk(dir, out = []) {
+  if (!existsSync(dir)) return out;
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else out.push(p);
+  }
+  return out;
+}
+
+function readJson(p) {
+  try {
+    return JSON.parse(readFileSync(p, "utf8").replace(/^﻿/, ""));
+  } catch (e) {
+    warn(`invalid JSON: ${relative(root, p)}: ${e.message}`);
+    return undefined;
+  }
+}
+
+const jsonFiles = [...walk(BP), ...walk(RP)].filter((p) => extname(p) === ".json");
+const json = new Map(jsonFiles.map((p) => [p, readJson(p)]));
+
+// ---- geometries defined in the RP
+const geometries = new Set();
+for (const [p, doc] of json) {
+  if (!doc || !p.includes("models")) continue;
+  for (const g of doc["minecraft:geometry"] ?? []) if (g?.description?.identifier) geometries.add(g.description.identifier);
+}
+
+// ---- textures
+const terrain = json.get(join(RP, "textures", "terrain_texture.json"))?.texture_data ?? {};
+const items = json.get(join(RP, "textures", "item_texture.json"))?.texture_data ?? {};
+for (const [name, def] of [...Object.entries(terrain), ...Object.entries(items)]) {
+  const tex = typeof def.textures === "string" ? def.textures : def.textures?.[0];
+  if (!tex || !existsSync(join(RP, tex + ".png"))) warn(`texture ${name} -> ${tex}.png missing`);
+}
+
+// ---- blocks
+const blockIds = new Set();
+for (const p of walk(join(BP, "blocks"))) {
+  const b = json.get(p)?.["minecraft:block"];
+  if (!b) continue;
+  blockIds.add(b.description.identifier);
+  const geo = b.components?.["minecraft:geometry"];
+  const geoId = typeof geo === "string" ? geo : geo?.identifier;
+  if (geoId && !geometries.has(geoId)) warn(`${b.description.identifier}: geometry ${geoId} not found`);
+  const mats = b.components?.["minecraft:material_instances"] ?? {};
+  for (const [k, m] of Object.entries(mats)) if (m.texture && !terrain[m.texture]) warn(`${b.description.identifier}: material ${k} texture ${m.texture} not in terrain_texture.json`);
+  const loot = b.components?.["minecraft:loot"];
+  if (loot && !existsSync(join(BP, loot))) warn(`${b.description.identifier}: loot table ${loot} missing`);
+}
+
+// ---- items
+const itemIds = new Set(["minecraft:ladder"]);
+for (const p of walk(join(BP, "items"))) {
+  const it = json.get(p)?.["minecraft:item"];
+  if (!it) continue;
+  itemIds.add(it.description.identifier);
+  const icon = it.components?.["minecraft:icon"];
+  const iconName = typeof icon === "string" ? icon : icon?.textures?.default;
+  if (!iconName || !items[iconName]) warn(`${it.description.identifier}: icon ${iconName} not in item_texture.json`);
+}
+
+// ---- entities: BP <-> RP client entity, geometry, texture
+const bpEntities = new Set();
+for (const p of walk(join(BP, "entities"))) {
+  const e = json.get(p)?.["minecraft:entity"];
+  if (e) bpEntities.add(e.description.identifier);
+}
+const rpEntities = new Set();
+for (const p of walk(join(RP, "entity"))) {
+  const e = json.get(p)?.["minecraft:client_entity"]?.description;
+  if (!e) continue;
+  rpEntities.add(e.identifier);
+  for (const g of Object.values(e.geometry ?? {})) if (!geometries.has(g)) warn(`${e.identifier}: geometry ${g} not found`);
+  for (const t of Object.values(e.textures ?? {})) if (!existsSync(join(RP, t + ".png"))) warn(`${e.identifier}: texture ${t}.png missing`);
+  const rcs = new Set();
+  for (const p2 of walk(join(RP, "render_controllers"))) for (const k of Object.keys(json.get(p2)?.render_controllers ?? {})) rcs.add(k);
+  for (const rc of e.render_controllers ?? []) if (!rcs.has(rc) && !rc.startsWith("controller.render.default")) warn(`${e.identifier}: render controller ${rc} not found`);
+}
+for (const id of bpEntities) if (!rpEntities.has(id)) warn(`entity ${id} has no client entity`);
+
+// ---- recipes
+for (const p of walk(join(BP, "recipes"))) {
+  const doc = json.get(p);
+  const r = doc?.["minecraft:recipe_shaped"] ?? doc?.["minecraft:recipe_shapeless"];
+  if (!r) continue;
+  const result = Array.isArray(r.result) ? r.result : [r.result];
+  for (const res of result) if (res.item.startsWith("scoutcamp:") && !itemIds.has(res.item) && !blockIds.has(res.item)) warn(`${relative(root, p)}: result ${res.item} unknown`);
+  const ingredients = r.ingredients ?? Object.values(r.key ?? {});
+  for (const ing of ingredients) if (ing.item?.startsWith("scoutcamp:") && !itemIds.has(ing.item)) warn(`${relative(root, p)}: ingredient ${ing.item} unknown`);
+}
+
+// ---- particles referenced by the scripts
+const particleIds = new Set();
+for (const p of walk(join(RP, "particles"))) {
+  const d = json.get(p)?.particle_effect?.description;
+  if (!d) continue;
+  particleIds.add(d.identifier);
+  const tex = d.basic_render_parameters?.texture;
+  if (tex && !tex.startsWith("textures/particle/particles") && !existsSync(join(RP, tex + ".png"))) warn(`particle ${d.identifier}: texture ${tex}.png missing`);
+}
+
+// ---- identifiers used in src/ids.ts
+const ids = readFileSync(join(root, "src", "ids.ts"), "utf8");
+for (const m of ids.matchAll(/"(scoutcamp:[a-z_]+)"/g)) {
+  const id = m[1];
+  const known = blockIds.has(id) || itemIds.has(id) || bpEntities.has(id) || particleIds.has(id);
+  const isState = /^scoutcamp:(part|post|beam|lashed|joist|planks|nailed|facing|builds|build:|next_id|got_plan|carry_slot|kit|plan|skip|reset|status)$/.test(id);
+  if (!known && !isState) warn(`src/ids.ts references ${id} but no block/item/entity/particle defines it`);
+}
+
+// ---- lang keys
+const langDir = join(RP, "texts");
+const languages = json.get(join(langDir, "languages.json")) ?? [];
+const langKeys = new Map();
+for (const lang of languages) {
+  const file = join(langDir, lang + ".lang");
+  if (!existsSync(file)) {
+    warn(`lang file ${lang}.lang missing`);
+    continue;
+  }
+  const keys = new Set();
+  for (const line of readFileSync(file, "utf8").replace(/^﻿/, "").split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith("#")) continue;
+    const eq = t.indexOf("=");
+    if (eq > 0) keys.add(t.slice(0, eq).trim());
+  }
+  langKeys.set(lang, keys);
+}
+const textTs = readFileSync(join(root, "src", "text.ts"), "utf8");
+const needed = new Set([...textTs.matchAll(/"(scoutcamp\.[a-z_.]+)"/g)].map((m) => m[1]));
+for (let s = 1; s <= 10; s++) needed.add(`scoutcamp.step.${s}`), needed.add(`scoutcamp.bar.step${s}`);
+for (const r of ["unreadable", "uneven", "undiggable", "blocked", "overlap", "height", "quota", "no_target"]) needed.add(`scoutcamp.reason.${r}`);
+for (const k of ["stake", "hole", "post", "beam", "lash", "joist", "ladder", "board", "nail", "tent"]) needed.add(`scoutcamp.piece.${k}`);
+for (const i of ["long_log", "joist", "board", "rope", "nail", "hammer", "rolled_tent", "ladder", "tent_plan"]) needed.add(`scoutcamp.recipe.${i}`);
+for (const id of itemIds) if (id.startsWith("scoutcamp:")) needed.add(`item.${id}`);
+for (const id of blockIds) needed.add(`tile.${id}.name`);
+for (const id of bpEntities) needed.add(`entity.${id}.name`);
+for (const [lang, keys] of langKeys) for (const k of needed) if (!keys.has(k)) warn(`${lang}.lang: missing key ${k}`);
+if (langKeys.size >= 2) {
+  const [first, ...rest] = [...langKeys.entries()];
+  for (const [lang, keys] of rest) {
+    for (const k of first[1]) if (!keys.has(k)) warn(`${lang}.lang lacks ${k} present in ${first[0]}.lang`);
+    for (const k of keys) if (!first[1].has(k)) warn(`${first[0]}.lang lacks ${k} present in ${lang}.lang`);
+  }
+}
+
+// ---- manifests
+const bpMan = json.get(join(BP, "manifest.json"));
+const rpMan = json.get(join(RP, "manifest.json"));
+if (bpMan && rpMan) {
+  const dep = (bpMan.dependencies ?? []).find((d) => d.uuid);
+  if (!dep || dep.uuid !== rpMan.header.uuid) warn("BP manifest does not depend on the RP header uuid");
+  const script = (bpMan.modules ?? []).find((m) => m.type === "script");
+  if (script && !existsSync(join(BP, script.entry))) warn(`script entry ${script.entry} missing (run npm run build)`);
+  const srv = (bpMan.dependencies ?? []).find((d) => d.module_name === "@minecraft/server");
+  if (!srv || /beta|rc|preview/.test(srv.version)) warn("@minecraft/server dependency is missing or not stable");
+}
+
+if (problems.length) {
+  console.log(`${problems.length} problem(s):`);
+  for (const p of problems) console.log(" - " + p);
+  process.exit(1);
+}
+console.log(`packs OK: ${jsonFiles.length} JSON files, ${geometries.size} geometries, ${itemIds.size - 1} items, ${blockIds.size} blocks, ${bpEntities.size} entities, ${particleIds.size} particles, ${langKeys.size} languages`);

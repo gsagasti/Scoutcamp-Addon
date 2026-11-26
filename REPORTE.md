@@ -1,0 +1,79 @@
+# Reporte final del prototipo (26 de noviembre de 2026)
+
+## 1. Versiones usadas
+
+- Minecraft Bedrock 1.26.60+ (`min_engine_version [1,26,60]`); instalación local 1.26.65.
+- `@minecraft/server` 2.11.0, la última estable en npm (`latest`). Sin `@minecraft/server-ui`.
+- Formatos: bloques/ítems/entidades `1.26.50`, recetas `1.20.10`, geometrías `1.21.0`, entidades cliente `1.10.0`, partículas `1.10.0`.
+- Verificado sin abrir el juego: `npm run build` (TypeScript `strict` + `noUncheckedIndexedAccess`, sin `any` ni `!`) termina sin errores; `npm run check` confirma que todos los JSON parsean y que cada geometría, textura, partícula, ítem, entidad y clave de texto referenciada existe en los tres idiomas.
+
+## 2. Dónde la implementación se apartó del documento
+
+| Punto | Qué se hizo | Por qué |
+|---|---|---|
+| Carpetas `BP/` y `RP/` | Se llaman `Scoutcamp_BP` y `Scoutcamp_RP` | Al copiarlas a `development_*_packs` tienen que distinguirse de otros addons (misma convención que Little Helpers). |
+| Estados `planks` y `nailed` (0, 1, 2 = cuántas tablas) | Son máscaras de bits 0..3: 1 = tabla A (mitad de v baja), 2 = tabla B | Con un contador no se sabe cuál de las dos mitades dibujar si el jugador coloca primero la B. Mismo número de valores. |
+| Colisión de `deck` "altura de la pieza más alta" | Igual, salvo en las 4 celdas de esquina (punta de base), que siempre tienen colisión de bloque completo (16 px) | Para que la escalera vanilla tenga una cara completa donde apoyarse también en su celda de arriba (y=2). El piso en las esquinas queda a 3,0 bloques en vez de 2,81; el resto sigue a 2,81. Si la escalera igual no se apoya, está el plan B (`LADDER_PLAN_B` en `config.ts`). |
+| Colisión del bloque `post` (8x8 visual) | Colisión de bloque completo, selección 8x16x8 | Mismo motivo (apoyo de la escalera, sección 11 lo permite). |
+| Selección de pieza "más cercana al punto donde mira" | Se toma la pieza pendiente más cercana a cualquier punto de la línea de visión hasta 6 bloques (cortada en el primer bloque que la tapa), con tolerancia de 3 bloques | Muchas piezas van en celdas de aire: un solo punto de impacto cae detrás de la marca. |
+| Tabla clavada se rompe junto con sus clavos | Al romper una tabla (clavada o no) sale la tabla y se pierden los clavos; para el orden de desarme los clavos cuentan como parte de la tabla | Es lo que dice la tabla de la sección 10; evita que una tabla suelta sea inrompible porque otras ya están clavadas. |
+| Contorno de las marcas | Caja del tamaño real de cada pieza (travesaño 16x6x6 px, clavadera 4x4x16, tabla medio bloque de ancho), en vez de celdas enteras | Más fácil de leer dónde va cada cosa. |
+| Barra "Carpa lista" | Se muestra 60 segundos después de terminar y después desaparece | Si no, cualquier jugador cerca de una carpa terminada tendría la barra ocupada para siempre. |
+| Mensaje de acierto | "Nombre del paso x/y" por chat, sonido según pieza | El documento pide "mensaje breve" sin fijar el texto. |
+| Entidad carpa | Se crea en la cumbrera (3 bloques sobre el piso) con el modelo dibujado hacia abajo | La caja de golpe de una entidad siempre está en sus pies; así queda arriba y no tapa la cama ni las tablas. |
+| Ítems del addon en el inventario creativo | Los 8 ítems sí aparecen (categoría "items"); los 3 bloques no | El documento solo pedía ocultar los bloques. |
+| Attachable del tronco al hombro | No está (decisión del usuario: las animaciones quedan para después) | Al cargar, el tronco se ve solo como ítem en la mano. |
+| Comentarios y nombres internos en inglés, textos al jugador en español rioplatense (voseo) e inglés; `es_MX` copia de `es_ES` | | Decisión por defecto del documento. |
+
+## 3. APIs o componentes reemplazados por no ser estables
+
+| Nombre del documento | Qué hay en 2.11.0 estable | Qué se usó |
+|---|---|---|
+| `itemUseOn` (uso sobre un bloque) | No existe en estable (se quitó en 2.0) | `world.afterEvents.playerInteractWithBlock` para el uso sobre bloques y `world.afterEvents.itemUse` para el uso en el aire; si los dos disparan en el mismo tick para el mismo jugador se atiende uno solo. |
+| `Block.isSolid` | No existe | "Suelo sólido" = no aire, no líquido y no destruible por agua (`canBeDestroyedByLiquidSpread`), que excluye pasto, flores, nieve en capa, antorchas. |
+| `isValid()` como método | Es propiedad (`entity.isValid`, `block.isValid`) | Propiedad. |
+| `getState('scoutcamp:...')` | Está tipado solo para estados vanilla | `permutation.getAllStates()` y validación de forma. |
+| Permiso de operador en `/scriptevent` | `Player.playerPermissionLevel >= PlayerPermissionLevel.Operator` | Eso (además del propio permiso que exige `/scriptevent`). |
+| Partículas "solo para ese jugador" | `Player.spawnParticle` | Eso, con tres partículas propias (`scoutcamp:mark_white/green/red`). |
+| `lockMode`, `keepOnDeath` | Estables en `ItemStack` | Tronco cargado: `ItemLockMode.slot` + `keepOnDeath`. |
+
+Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWithEntity` before, `entityHitEntity`, `entityDie`, `playerSpawn`, `worldLoad`, `getBlockFromViewDirection`, `setActionBar`/`setTitle` con `RawMessage`, `BlockPermutation.resolve`, `minecraft:transformation` y `bone_visibility` por permutación) existe en la 2.11.0 estable y se usó tal cual.
+
+## 4. Lo que no se pudo verificar sin abrir el juego (por riesgo)
+
+1. **Sentido de giro de `minecraft:transformation`.** El modelo de `deck` está armado para una obra que mira al norte y se gira con rotación Y: oeste 90°, sur 180°, este 270° (convención de los ejemplos de Microsoft/wiki). Si al clavar mirando al este u oeste los travesaños salen cruzados respecto de las marcas, hay que intercambiar los valores de `west` y `east` en `Scoutcamp_BP/blocks/deck.json`. Norte y sur no dependen del signo.
+2. **Que `itemUse` dispare al usar un ítem custom en el aire** (el documento ya lo lista como riesgo, sobre todo en táctil/consola). Si no dispara, la pieza igual se coloca usando el ítem sobre cualquier bloque cercano a la marca, porque `playerInteractWithBlock` sí dispara; si tampoco alcanza, la alternativa es darle a los ítems un componente de uso (`minecraft:use_modifiers`).
+3. **Escalera vanilla contra la base.** Colisión completa en bases y esquinas para darle cara de apoyo. Plan B listo detrás de `Config.LADDER_PLAN_B` (el script coloca la escalera con la orientación correcta al usarla cerca de la marca).
+4. **Cama vanilla sobre las tablas** (colisión de 13 px). Si el juego la rechaza, cambiar a 16 la permutación `planks > 0` en `deck.json` (el piso pasaría a 3,0 bloques, todavía sin daño al bajar).
+5. **Cantidad de permutaciones de `deck`**: 2·2·2·3·4·4·4 = 1536. Está lejos de lo que suele fallar, pero si el registro de contenido se queja, dividir en dos bloques como indica la sección 6.
+6. **Entidades inanimadas**: que `playerInteractWithEntity` (before) dispare al hacer clic en el tronco del suelo sin `minecraft:interact`, y que `entityHitEntity` dispare al pegarle a la carpa aunque `damage_sensor` anule el daño. Si no, agregar `minecraft:interact` a `ground_log` y leer el golpe desde `entityHurt`.
+7. **`worldLoad` después de `/reload`**: el arranque de todos los módulos cuelga de ese evento. Si tras `/reload` el addon no responde, hay que arrancar también desde `system.run` protegido.
+8. **Signo de la rotación de los paneles de la carpa** (±56,31° sobre Z). Elegido según geometrías vanilla; si los paneles apuntan hacia arriba, intercambiar los signos en `models/entity/tent.geo.json`.
+9. **Que la escalera de arriba (celda y=2) y las esquinas con colisión de 16 px no molesten para pisar las tablas** (desnivel de 3 px, el juego lo sube solo).
+10. **Rendimiento de las marcas**: hasta 160 partículas por caja, redibujadas cada 10 ticks por jugador cerca. Si cuesta, subir `MARKS_INTERVAL_TICKS` u `OUTLINE_STEP` en `config.ts`.
+11. **Sonidos**: todos los ids están en `sound_definitions.json` vanilla 1.26.60; el tono (`pitch`) es a gusto.
+12. **`slowness` como id de efecto por string** y el uso de `random.break` al gastarse el martillo.
+
+## 5. Valores provisorios para ajustar jugando (`src/config.ts` salvo que se indique)
+
+| Valor | Hoy | Nota |
+|---|---|---|
+| `USE_RAY_MAX_DISTANCE` / `PICK_MAX_DISTANCE` | 6 / 3 bloques | Qué tan lejos y con cuánta tolerancia se elige la pieza apuntada |
+| `PREVIEW_RAY_MAX_DISTANCE` | 8 | Alcance de la vista previa del plano |
+| `HUD_RANGE` / `MARKS_RANGE` | 16 / 24 | Distancia para ver la barra y las marcas |
+| `HUD_INTERVAL_TICKS`, `MARKS_INTERVAL_TICKS`, `PREVIEW_INTERVAL_TICKS` | 10 / 10 / 4 | Frecuencias |
+| `CARRY_INTERVAL_TICKS` | 4 | Qué tan rápido se suelta el tronco al cambiar de casillero |
+| `AUDIT_INTERVAL_TICKS` | 40 | Revisión periódica de la obra |
+| `NAILS_PER_BOARD` | 3 | |
+| Durabilidad del martillo | 64 usos (`items/hammer.json`) | |
+| `USE_RANGE_TO_BUILD` (`build.ts`) | 14 | Hasta qué distancia una obra cuenta como "cerca" al usar un ítem |
+| Barra "Carpa lista" | 1200 ticks (`hud.ts`) | |
+| Recetas provisorias | clavadera 1 tronco, tabla 2 tablones, soga 2 hilos o 3 enredaderas, martillo palo+palo+lingote, carpa 6 lanas + 2 palos + 1 soga | `Scoutcamp_BP/recipes` |
+| Apilado | tabla 2, clavadera 16, soga 16, clavo 64 | `Scoutcamp_BP/items` |
+| Alturas en píxeles del nivel y=2 | travesaño 0-6, clavadera 6-10, tabla 10-13 | `deck.json` (colisión) y `models/blocks/deck.geo.json` (modelo) |
+
+## Pendiente conocido
+
+- Attachable del tronco sobre el hombro (tercera persona) y al costado (primera persona): no se hizo por pedido del usuario.
+- La textura "enterrada" de la base está generada (`post.png`, tile en 0,16) pero el modelo no la usa todavía: el estado `scoutcamp:part` existe y no cambia nada visual.
+- `es_MX` es copia de `es_ES`.

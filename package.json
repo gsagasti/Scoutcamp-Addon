@@ -1,0 +1,21 @@
+{
+  "name": "scoutcamp-addon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minecraft Bedrock addon: build an elevated scout tent step by step (prototype)",
+  "type": "module",
+  "scripts": {
+    "build": "npm run typecheck && esbuild src/main.ts --bundle --format=esm --target=es2022 --external:@minecraft/server --outfile=Scoutcamp_BP/scripts/main.js",
+    "typecheck": "tsc --noEmit",
+    "watch": "esbuild src/main.ts --bundle --format=esm --target=es2022 --external:@minecraft/server --outfile=Scoutcamp_BP/scripts/main.js --watch",
+    "textures": "node tools/gen-textures.mjs",
+    "check": "node tools/check-packs.mjs",
+    "deploy": "pwsh -File ./deploy.ps1",
+    "dev": "pwsh -File ./deploy.ps1 -Watch"
+  },
+  "devDependencies": {
+    "@minecraft/server": "2.11.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}

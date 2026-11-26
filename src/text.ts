@@ -1,0 +1,120 @@
+// All user-facing text goes through lang keys (RP texts/*.lang). This module only builds RawMessages.
+import type { Player, RawMessage } from "@minecraft/server";
+import { Items } from "./ids.js";
+
+export type Arg = string | number | RawMessage;
+
+function toRaw(a: Arg): RawMessage {
+  if (typeof a === "object") return a;
+  return { text: String(a) };
+}
+
+// { translate: key, with: { rawtext: [...] } }  — params are %s / %1$s %2$s in the lang file
+export function t(key: string, ...args: Arg[]): RawMessage {
+  if (args.length === 0) return { translate: key };
+  return { translate: key, with: { rawtext: args.map(toRaw) } };
+}
+
+export const Keys = {
+  // Action bar
+  BAR_PREVIEW_OK: "scoutcamp.bar.preview_ok",
+  BAR_PREVIEW_BAD: "scoutcamp.bar.preview_bad", // %s reason
+  BAR_STEP: (step: number): string => `scoutcamp.bar.step${step}`, // steps 2..9 take %s = count; 10 has none
+  BAR_DONE: "scoutcamp.bar.done",
+
+  // Step names (1..10)
+  STEP_NAME: (step: number): string => `scoutcamp.step.${step}`,
+
+  // Titles
+  TITLE_STEP_DONE: "scoutcamp.title.step_done", // %s step name
+  TITLE_NEXT: "scoutcamp.title.next", // %s next step name
+  TITLE_FINISHED: "scoutcamp.title.finished",
+  TITLE_FINISHED_SUB: "scoutcamp.title.finished_sub",
+
+  // Chat messages
+  MSG_WELCOME: "scoutcamp.msg.welcome",
+  MSG_STAKED: "scoutcamp.msg.staked",
+  MSG_NO_BUILD_NEAR: "scoutcamp.msg.no_build_near",
+  MSG_WRONG_STEP: "scoutcamp.msg.wrong_step", // %s current step name
+  MSG_MISSING: "scoutcamp.msg.missing", // %1$s material, %2$s recipe
+  MSG_TOO_FAR: "scoutcamp.msg.too_far",
+  MSG_HAND_BUSY: "scoutcamp.msg.hand_busy",
+  MSG_ALREADY_CARRYING: "scoutcamp.msg.already_carrying",
+  MSG_NEED_NAILS: "scoutcamp.msg.need_nails",
+  MSG_REMOVE_FIRST: "scoutcamp.msg.remove_first", // %s piece name
+  MSG_BLOCKED: "scoutcamp.msg.blocked",
+  MSG_HAS_BUILD: "scoutcamp.msg.has_build",
+  MSG_PROGRESS: "scoutcamp.msg.progress", // %1$s step name, %2$s "x/y"
+  MSG_STATUS: "scoutcamp.msg.status", // %1$s step number, %2$s step name, %3$s "x/y"
+  MSG_STATUS_NEED: "scoutcamp.msg.status_need", // %1$s material, %2$s recipe
+  MSG_PLAN_RETURNED: "scoutcamp.msg.plan_returned",
+  MSG_LOG_TAKEN: "scoutcamp.msg.log_taken",
+  MSG_LOG_DROPPED: "scoutcamp.msg.log_dropped",
+  MSG_TENT_REMOVED: "scoutcamp.msg.tent_removed",
+  MSG_PIECE_REMOVED: "scoutcamp.msg.piece_removed", // %s piece name
+  MSG_CANNOT_PLACE_HERE: "scoutcamp.msg.cannot_place_here",
+
+  // Preview reasons (%s of BAR_PREVIEW_BAD)
+  REASON: (reason: string): string => `scoutcamp.reason.${reason}`,
+
+  // Piece names for MSG_REMOVE_FIRST / MSG_PIECE_REMOVED
+  PIECE: (kind: string): string => `scoutcamp.piece.${kind}`,
+
+  // Recipes, for MSG_MISSING (%2$s)
+  RECIPE: (itemShort: string): string => `scoutcamp.recipe.${itemShort}`,
+
+  // Debug command feedback
+  DEBUG_KIT: "scoutcamp.debug.kit",
+  DEBUG_PLAN: "scoutcamp.debug.plan",
+  DEBUG_NO_BUILD: "scoutcamp.debug.no_build",
+  DEBUG_SKIPPED: "scoutcamp.debug.skipped",
+  DEBUG_RESET: "scoutcamp.debug.reset",
+  DEBUG_STATUS: "scoutcamp.debug.status", // %s json
+  DEBUG_NO_PERMISSION: "scoutcamp.debug.no_permission",
+  DEBUG_NO_PLAYER: "scoutcamp.debug.no_player",
+} as const;
+
+// Localized item name (vanilla key format for addon items: item.<id>)
+export function itemName(itemId: string): RawMessage {
+  if (itemId === Items.LADDER) return { translate: "tile.ladder.name" };
+  return { translate: `item.${itemId}` };
+}
+
+// "x/y" counter
+export function counter(done: number, total: number): string {
+  return `${done}/${total}`;
+}
+
+export function recipeOf(itemId: string): RawMessage {
+  const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
+  return t(Keys.RECIPE(short));
+}
+
+export function sendMessage(player: Player, msg: RawMessage): void {
+  try {
+    player.sendMessage(msg);
+  } catch {
+    // player gone
+  }
+}
+
+export function setActionBar(player: Player, msg: RawMessage): void {
+  try {
+    player.onScreenDisplay.setActionBar(msg);
+  } catch {
+    // player gone
+  }
+}
+
+export function showTitle(player: Player, title: RawMessage, subtitle?: RawMessage): void {
+  try {
+    player.onScreenDisplay.setTitle(title, {
+      fadeInDuration: 5,
+      stayDuration: 40,
+      fadeOutDuration: 10,
+      ...(subtitle ? { subtitle } : {}),
+    });
+  } catch {
+    // player gone
+  }
+}

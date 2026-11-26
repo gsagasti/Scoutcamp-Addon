@@ -1,0 +1,123 @@
+## Scoutcamp – English
+
+## Names
+item.scoutcamp:tent_plan=Elevated Tent Plan
+item.scoutcamp:tent_plan.name=Elevated Tent Plan
+item.scoutcamp:long_log=Long Log
+item.scoutcamp:long_log.name=Long Log
+item.scoutcamp:joist=Joist
+item.scoutcamp:joist.name=Joist
+item.scoutcamp:board=Board
+item.scoutcamp:board.name=Board
+item.scoutcamp:rope=Rope
+item.scoutcamp:rope.name=Rope
+item.scoutcamp:nail=Nail
+item.scoutcamp:nail.name=Nail
+item.scoutcamp:hammer=Hammer
+item.scoutcamp:hammer.name=Hammer
+item.scoutcamp:rolled_tent=Rolled Tent
+item.scoutcamp:rolled_tent.name=Rolled Tent
+tile.scoutcamp:plan_stake.name=Plan Stake
+tile.scoutcamp:post.name=Post
+tile.scoutcamp:deck.name=Platform
+entity.scoutcamp:ground_log.name=Long Log
+entity.scoutcamp:tent.name=Tent
+
+## Action bar
+scoutcamp.bar.preview_ok=Good spot · Use the plan to place it
+scoutcamp.bar.preview_bad=Can't build here: %s
+scoutcamp.bar.step1=Step 1/10 · Plan · Look at flat ground holding the plan
+scoutcamp.bar.step2=Step 2/10 · Holes %s/4 · Dig the ground at the marks
+scoutcamp.bar.step3=Step 3/10 · Posts %s/4 · Bring a long log and use it at a hole
+scoutcamp.bar.step4=Step 4/10 · Beams %s/2 · Use a long log on an arch
+scoutcamp.bar.step5=Step 5/10 · Lashings %s/4 · Use rope on the top of each post
+scoutcamp.bar.step6=Step 6/10 · Joists %s/3 · Use a joist across the beams
+scoutcamp.bar.step7=Step 7/10 · Ladders %s/3 · Place ladders at the marks
+scoutcamp.bar.step8=Step 8/10 · Boards %s/8 · Lay the boards on the joists
+scoutcamp.bar.step9=Step 9/10 · Nailing %s/8 · Use the hammer on each board (3 nails)
+scoutcamp.bar.step10=Step 10/10 · Tent · Use the rolled tent on the platform
+scoutcamp.bar.done=Tent ready · Place a bed inside to sleep
+
+## Step names
+scoutcamp.step.1=Plan
+scoutcamp.step.2=Holes
+scoutcamp.step.3=Posts
+scoutcamp.step.4=Beams
+scoutcamp.step.5=Lashings
+scoutcamp.step.6=Joists
+scoutcamp.step.7=Ladders
+scoutcamp.step.8=Boards
+scoutcamp.step.9=Nailing
+scoutcamp.step.10=Tent
+
+## Titles
+scoutcamp.title.step_done=%s: done!
+scoutcamp.title.next=Next: %s
+scoutcamp.title.finished=Tent finished!
+scoutcamp.title.finished_sub=Place a bed inside to sleep
+
+## Messages
+scoutcamp.msg.welcome=You have the elevated tent plan. Hold it and look at flat ground.
+scoutcamp.msg.staked=Plan staked. Follow the white marks and the bar below.
+scoutcamp.msg.no_build_near=There is no build site nearby.
+scoutcamp.msg.wrong_step=Not yet. Current step: %s.
+scoutcamp.msg.missing=You need: %1$s. Recipe: %2$s.
+scoutcamp.msg.too_far=Get closer to a mark.
+scoutcamp.msg.hand_busy=You need a free hand.
+scoutcamp.msg.already_carrying=You are already carrying a log.
+scoutcamp.msg.need_nails=You need 3 nails per board.
+scoutcamp.msg.remove_first=Not possible: first remove %s.
+scoutcamp.msg.blocked=Something is in the way. Clear the spot.
+scoutcamp.msg.has_build=Finish or cancel your other build first.
+scoutcamp.msg.progress=%1$s %2$s
+scoutcamp.msg.status=Step %1$s/10 · %2$s %3$s
+scoutcamp.msg.status_need=You need: %1$s. Recipe: %2$s.
+scoutcamp.msg.plan_returned=Build cancelled. You got the plan back.
+scoutcamp.msg.log_taken=You picked up the log. Switch slots to drop it.
+scoutcamp.msg.log_dropped=You dropped the log.
+scoutcamp.msg.tent_removed=Tent taken down.
+scoutcamp.msg.piece_removed=You removed %s.
+scoutcamp.msg.cannot_place_here=Can't place it there.
+
+## Preview reasons
+scoutcamp.reason.unreadable=terrain not loaded
+scoutcamp.reason.uneven=the ground is not flat
+scoutcamp.reason.undiggable=the ground can't be dug
+scoutcamp.reason.blocked=something is in the way
+scoutcamp.reason.overlap=another build is there
+scoutcamp.reason.height=outside the height limit
+scoutcamp.reason.quota=you already have an unfinished build
+scoutcamp.reason.no_target=look at the ground
+
+## Pieces
+scoutcamp.piece.stake=the stake
+scoutcamp.piece.hole=the holes
+scoutcamp.piece.post=the posts
+scoutcamp.piece.beam=the beams
+scoutcamp.piece.lash=the lashings
+scoutcamp.piece.joist=the joists
+scoutcamp.piece.ladder=the ladders
+scoutcamp.piece.board=the boards
+scoutcamp.piece.nail=the nails
+scoutcamp.piece.tent=the tent
+
+## Recipes
+scoutcamp.recipe.long_log=3 logs of any wood
+scoutcamp.recipe.joist=1 log
+scoutcamp.recipe.board=2 planks
+scoutcamp.recipe.rope=2 string or 3 vines
+scoutcamp.recipe.nail=1 iron nugget
+scoutcamp.recipe.hammer=2 sticks + 1 iron ingot
+scoutcamp.recipe.rolled_tent=6 wool + 2 sticks + 1 rope
+scoutcamp.recipe.ladder=7 sticks
+scoutcamp.recipe.tent_plan=not craftable
+
+## Debug
+scoutcamp.debug.kit=Kit given: plan and materials. The logs are on the ground.
+scoutcamp.debug.plan=Plan given.
+scoutcamp.debug.no_build=No build nearby.
+scoutcamp.debug.skipped=Step completed.
+scoutcamp.debug.reset=Build removed.
+scoutcamp.debug.status=Status: %s
+scoutcamp.debug.no_permission=Operators only.
+scoutcamp.debug.no_player=A player must run this command.

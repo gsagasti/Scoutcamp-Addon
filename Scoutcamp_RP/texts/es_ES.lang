@@ -1,0 +1,123 @@
+## Scoutcamp – Español (voseo argentino)
+
+## Nombres
+item.scoutcamp:tent_plan=Plano de carpa elevada
+item.scoutcamp:tent_plan.name=Plano de carpa elevada
+item.scoutcamp:long_log=Tronco largo
+item.scoutcamp:long_log.name=Tronco largo
+item.scoutcamp:joist=Clavadera
+item.scoutcamp:joist.name=Clavadera
+item.scoutcamp:board=Tabla
+item.scoutcamp:board.name=Tabla
+item.scoutcamp:rope=Soga
+item.scoutcamp:rope.name=Soga
+item.scoutcamp:nail=Clavo
+item.scoutcamp:nail.name=Clavo
+item.scoutcamp:hammer=Martillo
+item.scoutcamp:hammer.name=Martillo
+item.scoutcamp:rolled_tent=Carpa enrollada
+item.scoutcamp:rolled_tent.name=Carpa enrollada
+tile.scoutcamp:plan_stake.name=Estaca del plano
+tile.scoutcamp:post.name=Base
+tile.scoutcamp:deck.name=Plataforma
+entity.scoutcamp:ground_log.name=Tronco largo
+entity.scoutcamp:tent.name=Carpa
+
+## Barra de acción
+scoutcamp.bar.preview_ok=Lugar correcto · Usá el plano para clavarlo
+scoutcamp.bar.preview_bad=No se puede acá: %s
+scoutcamp.bar.step1=Paso 1/10 · Plano · Mirá un terreno plano con el plano en la mano
+scoutcamp.bar.step2=Paso 2/10 · Pozos %s/4 · Cavá el suelo en las marcas
+scoutcamp.bar.step3=Paso 3/10 · Bases %s/4 · Traé un tronco largo y usalo en un pozo
+scoutcamp.bar.step4=Paso 4/10 · Travesaños %s/2 · Usá un tronco largo sobre un arco
+scoutcamp.bar.step5=Paso 5/10 · Amarres %s/4 · Usá la soga en la punta de cada base
+scoutcamp.bar.step6=Paso 6/10 · Clavaderas %s/3 · Usá una clavadera sobre los travesaños
+scoutcamp.bar.step7=Paso 7/10 · Escaleras %s/3 · Poné escaleras de mano en las marcas
+scoutcamp.bar.step8=Paso 8/10 · Tablas %s/8 · Colocá las tablas sobre las clavaderas
+scoutcamp.bar.step9=Paso 9/10 · Clavado %s/8 · Usá el martillo en cada tabla (3 clavos)
+scoutcamp.bar.step10=Paso 10/10 · Carpa · Usá la carpa enrollada sobre la plataforma
+scoutcamp.bar.done=Carpa lista · Poné una cama adentro para dormir
+
+## Nombres de pasos
+scoutcamp.step.1=Plano
+scoutcamp.step.2=Pozos
+scoutcamp.step.3=Bases
+scoutcamp.step.4=Travesaños
+scoutcamp.step.5=Amarres
+scoutcamp.step.6=Clavaderas
+scoutcamp.step.7=Escaleras
+scoutcamp.step.8=Tablas
+scoutcamp.step.9=Clavado
+scoutcamp.step.10=Carpa
+
+## Títulos
+scoutcamp.title.step_done=%s: ¡listo!
+scoutcamp.title.next=Ahora: %s
+scoutcamp.title.finished=¡Carpa terminada!
+scoutcamp.title.finished_sub=Poné una cama adentro para dormir
+
+## Mensajes
+scoutcamp.msg.welcome=Tenés el plano de la carpa elevada. Sostenelo y mirá un terreno plano.
+scoutcamp.msg.staked=Plano clavado. Seguí las marcas blancas y la barra de abajo.
+scoutcamp.msg.no_build_near=No hay ninguna obra cerca.
+scoutcamp.msg.wrong_step=Todavía no. Ahora toca: %s.
+scoutcamp.msg.missing=Te falta: %1$s. Receta: %2$s.
+scoutcamp.msg.too_far=Acercate a una marca.
+scoutcamp.msg.hand_busy=Necesitás la mano libre.
+scoutcamp.msg.already_carrying=Ya estás cargando un tronco.
+scoutcamp.msg.need_nails=Necesitás 3 clavos por tabla.
+scoutcamp.msg.remove_first=No se puede: primero sacá %s.
+scoutcamp.msg.blocked=Hay algo en el medio. Despejá el lugar.
+scoutcamp.msg.has_build=Terminá o cancelá tu otra obra primero.
+scoutcamp.msg.progress=%1$s %2$s
+scoutcamp.msg.status=Paso %1$s/10 · %2$s %3$s
+scoutcamp.msg.status_need=Necesitás: %1$s. Receta: %2$s.
+scoutcamp.msg.plan_returned=Obra cancelada. Recuperaste el plano.
+scoutcamp.msg.log_taken=Levantaste el tronco. Cambiá de casillero para soltarlo.
+scoutcamp.msg.log_dropped=Soltaste el tronco.
+scoutcamp.msg.tent_removed=Carpa desarmada.
+scoutcamp.msg.piece_removed=Sacaste %s.
+scoutcamp.msg.cannot_place_here=No se puede colocar ahí.
+
+## Motivos de la vista previa
+scoutcamp.reason.unreadable=terreno sin cargar
+scoutcamp.reason.uneven=el suelo no es plano
+scoutcamp.reason.undiggable=el suelo no se puede cavar
+scoutcamp.reason.blocked=hay algo en el medio
+scoutcamp.reason.overlap=hay otra obra ahí
+scoutcamp.reason.height=fuera del límite de altura
+scoutcamp.reason.quota=ya tenés una obra sin terminar
+scoutcamp.reason.no_target=mirá el suelo
+
+## Piezas
+scoutcamp.piece.stake=la estaca
+scoutcamp.piece.hole=los pozos
+scoutcamp.piece.post=las bases
+scoutcamp.piece.beam=los travesaños
+scoutcamp.piece.lash=los amarres
+scoutcamp.piece.joist=las clavaderas
+scoutcamp.piece.ladder=las escaleras
+scoutcamp.piece.board=las tablas
+scoutcamp.piece.nail=los clavos
+scoutcamp.piece.tent=la carpa
+
+## Recetas
+scoutcamp.recipe.long_log=3 troncos de cualquier madera
+scoutcamp.recipe.joist=1 tronco
+scoutcamp.recipe.board=2 tablones
+scoutcamp.recipe.rope=2 hilos o 3 enredaderas
+scoutcamp.recipe.nail=1 pepita de hierro
+scoutcamp.recipe.hammer=2 palos + 1 lingote de hierro
+scoutcamp.recipe.rolled_tent=6 lanas + 2 palos + 1 soga
+scoutcamp.recipe.ladder=7 palos
+scoutcamp.recipe.tent_plan=no se craftea
+
+## Depuración
+scoutcamp.debug.kit=Kit entregado: plano y materiales. Los troncos quedaron en el suelo.
+scoutcamp.debug.plan=Plano entregado.
+scoutcamp.debug.no_build=No hay ninguna obra cerca.
+scoutcamp.debug.skipped=Paso completado.
+scoutcamp.debug.reset=Obra borrada.
+scoutcamp.debug.status=Estado: %s
+scoutcamp.debug.no_permission=Solo operadores.
+scoutcamp.debug.no_player=Este comando lo tiene que ejecutar un jugador.
