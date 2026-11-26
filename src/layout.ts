@@ -15,10 +15,11 @@ export interface LocalCell {
 export type PieceKind = "stake" | "hole" | "post" | "beam" | "lash" | "joist" | "ladder" | "board" | "nail" | "tent";
 
 export type JoistState = "none" | "center" | "offset";
+export type JointState = "none" | "pos" | "neg"; // post tip; the beam leaves it toward +u (pos) or -u (neg)
 
 // What a piece contributes to a scoutcamp:deck cell (level y=2).
 export interface DeckContribution {
-  readonly post?: boolean;
+  readonly joint?: JointState;
   readonly beam?: boolean;
   readonly lashed?: boolean;
   readonly joist?: JoistState;
@@ -70,8 +71,10 @@ export const DECK_Y = 2;
 export const VOLUME = { uMin: -1, uMax: 3, vMin: -1, vMax: 3, yMin: -1, yMax: 5 } as const;
 export const FOOTPRINT = { uMin: 0, uMax: 3, vMin: 0, vMax: 3 } as const;
 
-// Floor height above ground in blocks (deck at y=2, boards end at 13 px)
-export const FLOOR_HEIGHT = DECK_Y + 13 / 16;
+// Pixel stacking of the deck layer (y=2): beam 1-7, joist 7-12, boards 12-16, nails 16-17
+export const PX = { BEAM_BOTTOM: 1, BEAM_TOP: 7, JOIST_TOP: 12, BOARD_TOP: 16, NAIL_TOP: 17 } as const;
+// Floor height above ground in blocks (deck at y=2, boards end at 16 px)
+export const FLOOR_HEIGHT = DECK_Y + PX.BOARD_TOP / 16;
 
 function range(a: number, b: number): number[] {
   const out: number[] = [];
@@ -101,7 +104,7 @@ function buildPieces(): Piece[] {
       step: 3,
       cells: range(-1, DECK_Y).map((y) => ({ u: c.u, v: c.v, y })),
       center: { u: c.u + 0.5, v: c.v + 0.5, y: 1 },
-      deck: { post: true },
+      deck: { joint: c.u === 0 ? "pos" : "neg" }, // the beam leaves the corner toward the platform
       consumes: Items.LONG_LOG,
       returns: Items.LONG_LOG,
     });
@@ -397,18 +400,18 @@ export function pieceLocalBox(piece: Piece): LocalBox | undefined {
   const px = (n: number): number => n / 16;
   switch (piece.kind) {
     case "beam":
-      return { uMin, uMax, vMin: vMin + px(5), vMax: vMax - px(5), yMin, yMax: yMin + px(6) };
+      return { uMin, uMax, vMin: vMin + px(5), vMax: vMax - px(5), yMin: yMin + px(PX.BEAM_BOTTOM), yMax: yMin + px(PX.BEAM_TOP) };
     case "lash":
-      return { uMin: uMin + px(3), uMax: uMax - px(3), vMin: vMin + px(3), vMax: vMax - px(3), yMin: yMin + px(1), yMax: yMin + px(5) };
+      return { uMin: uMin + px(3), uMax: uMax - px(3), vMin: vMin + px(3), vMax: vMax - px(3), yMin, yMax: yMin + px(8) };
     case "joist": {
       const offset = piece.deck?.joist === "offset" ? 0.5 : 0;
-      return { uMin: uMin + px(6) + offset, uMax: uMax - px(6) + offset, vMin, vMax, yMin: yMin + px(6), yMax: yMin + px(10) };
+      return { uMin: uMin + px(6) + offset, uMax: uMax - px(6) + offset, vMin, vMax, yMin: yMin + px(PX.BEAM_TOP), yMax: yMin + px(PX.JOIST_TOP) };
     }
     case "board":
     case "nail": {
       const bit = piece.deck?.planksBit ?? piece.deck?.nailedBit ?? 1;
       const half = bit === 1 ? { vMin, vMax: vMin + 0.5 } : { vMin: vMin + 0.5, vMax };
-      return { uMin, uMax, ...half, yMin: yMin + px(10), yMax: yMin + px(piece.kind === "nail" ? 14 : 13) };
+      return { uMin, uMax, ...half, yMin: yMin + px(PX.JOIST_TOP), yMax: yMin + px(piece.kind === "nail" ? PX.NAIL_TOP : PX.BOARD_TOP) };
     }
     default:
       return { uMin, uMax, vMin, vMax, yMin, yMax };
@@ -422,7 +425,7 @@ export function boxesOverlap(a: { min: CellPos; max: CellPos }, b: { min: CellPo
 // ---- Deck permutation state helpers ----
 
 export interface DeckStates {
-  post: boolean;
+  joint: JointState;
   beam: boolean;
   lashed: boolean;
   joist: JoistState;
@@ -432,16 +435,16 @@ export interface DeckStates {
 }
 
 export function emptyDeck(facing: Facing): DeckStates {
-  return { post: false, beam: false, lashed: false, joist: "none", planks: 0, nailed: 0, facing };
+  return { joint: "none", beam: false, lashed: false, joist: "none", planks: 0, nailed: 0, facing };
 }
 
 export function deckIsEmpty(d: DeckStates): boolean {
-  return !d.post && !d.beam && !d.lashed && d.joist === "none" && d.planks === 0 && d.nailed === 0;
+  return d.joint === "none" && !d.beam && !d.lashed && d.joist === "none" && d.planks === 0 && d.nailed === 0;
 }
 
 export function applyContribution(d: DeckStates, c: DeckContribution, on: boolean): DeckStates {
   const out: DeckStates = { ...d };
-  if (c.post !== undefined) out.post = on;
+  if (c.joint !== undefined) out.joint = on ? c.joint : "none";
   if (c.beam !== undefined) out.beam = on;
   if (c.lashed !== undefined) out.lashed = on;
   if (c.joist !== undefined) out.joist = on ? c.joist : "none";
@@ -452,7 +455,7 @@ export function applyContribution(d: DeckStates, c: DeckContribution, on: boolea
 
 export function deckStatesToRecord(d: DeckStates): Record<string, boolean | number | string> {
   return {
-    [BlockStates.POST]: d.post,
+    [BlockStates.JOINT]: d.joint,
     [BlockStates.BEAM]: d.beam,
     [BlockStates.LASHED]: d.lashed,
     [BlockStates.JOIST]: d.joist,
@@ -463,22 +466,23 @@ export function deckStatesToRecord(d: DeckStates): Record<string, boolean | numb
 }
 
 export function deckStatesFromRecord(r: Record<string, boolean | number | string>, fallbackFacing: Facing): DeckStates | undefined {
-  const post = r[BlockStates.POST];
+  const joint = r[BlockStates.JOINT];
   const beam = r[BlockStates.BEAM];
   const lashed = r[BlockStates.LASHED];
   const joist = r[BlockStates.JOIST];
   const planks = r[BlockStates.PLANKS];
   const nailed = r[BlockStates.NAILED];
   const facing = r[BlockStates.FACING];
-  if (typeof post !== "boolean" || typeof beam !== "boolean" || typeof lashed !== "boolean") return undefined;
+  if (joint !== "none" && joint !== "pos" && joint !== "neg") return undefined;
+  if (typeof beam !== "boolean" || typeof lashed !== "boolean") return undefined;
   if (joist !== "none" && joist !== "center" && joist !== "offset") return undefined;
   if (typeof planks !== "number" || typeof nailed !== "number") return undefined;
-  return { post, beam, lashed, joist, planks, nailed, facing: isFacing(facing) ? facing : fallbackFacing };
+  return { joint, beam, lashed, joist, planks, nailed, facing: isFacing(facing) ? facing : fallbackFacing };
 }
 
 // Does the deck block at a cell "contain" a given contribution?
 export function deckHas(d: DeckStates, c: DeckContribution): boolean {
-  if (c.post !== undefined && !d.post) return false;
+  if (c.joint !== undefined && d.joint !== c.joint) return false;
   if (c.beam !== undefined && !d.beam) return false;
   if (c.lashed !== undefined && !d.lashed) return false;
   if (c.joist !== undefined && d.joist !== c.joist) return false;

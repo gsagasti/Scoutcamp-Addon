@@ -12,6 +12,10 @@
 | Punto | Qué se hizo | Por qué |
 |---|---|---|
 | Carpetas `BP/` y `RP/` | Se llaman `Scoutcamp_BP` y `Scoutcamp_RP` | Al copiarlas a `development_*_packs` tienen que distinguirse de otros addons (misma convención que Little Helpers). |
+| Estado `post` (bool) de `deck` | Es `joint`: `none` / `pos` / `neg` (punta de base presente y hacia qué lado sale el travesaño) | Hace falta saber el lado para dibujar el encastre a media madera y el amarre alrededor del travesaño junto a la base. Mismo número de permutaciones que agregar un booleano. |
+| Alturas del nivel y=2 (travesaño 0-6, clavadera 6-10, tabla 10-13) | Travesaño 1-7, clavadera 7-12, tablas 12-16 (piso a 3,0 bloques) | Con las tablas a 13 px la cama vanilla quedaba flotando 3 px; a 16 apoya. Bajar de 3 bloques justos no hace daño. |
+| La estaca queda mientras la carpa está armada | Al armar la carpa la estaca desaparece del suelo (sigue contando como colocada) y vuelve a aparecer al desarmar la carpa | Pedido del usuario: molestaba delante de la carpa terminada. Romper la estaca sin piezas sigue devolviendo el plano. |
+| Carpa con la cumbrera a lo largo de v (frentes abiertos hacia adelante/atrás) | Cumbrera a lo largo de u: los frentes abiertos dan al lado de la escalera | Con la escalera en el lateral (u=-1) se entraba atravesando la lona. |
 | Estados `planks` y `nailed` (0, 1, 2 = cuántas tablas) | Son máscaras de bits 0..3: 1 = tabla A (mitad de v baja), 2 = tabla B | Con un contador no se sabe cuál de las dos mitades dibujar si el jugador coloca primero la B. Mismo número de valores. |
 | Colisión de `deck` "altura de la pieza más alta" | Igual, salvo en las 4 celdas de esquina (punta de base), que siempre tienen colisión de bloque completo (16 px) | Para que la escalera vanilla tenga una cara completa donde apoyarse también en su celda de arriba (y=2). El piso en las esquinas queda a 3,0 bloques en vez de 2,81; el resto sigue a 2,81. Si la escalera igual no se apoya, está el plan B (`LADDER_PLAN_B` en `config.ts`). |
 | Colisión del bloque `post` (8x8 visual) | Colisión de bloque completo, selección 8x16x8 | Mismo motivo (apoyo de la escalera, sección 11 lo permite). |
@@ -43,7 +47,7 @@ Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWi
 
 ## 4. Lo que no se pudo verificar sin abrir el juego (por riesgo)
 
-1. **Sentido de giro de `minecraft:transformation`.** El modelo de `deck` está armado para una obra que mira al norte y se gira con rotación Y: oeste 90°, sur 180°, este 270° (convención de los ejemplos de Microsoft/wiki). Si al clavar mirando al este u oeste los travesaños salen cruzados respecto de las marcas, hay que intercambiar los valores de `west` y `east` en `Scoutcamp_BP/blocks/deck.json`. Norte y sur no dependen del signo.
+1. ~~Sentido de giro de `minecraft:transformation`~~ **Resuelto sin depender del signo**: la plataforma ya no usa `transformation`; la geometría tiene cada pieza en las cuatro orientaciones del mundo (generada por `tools/gen-deck-geo.mjs`) y el JSON del bloque elige huesos con `bone_visibility` según `facing`. Queda por confirmar en el juego que la clavadera del medio ahora cae centrada en obras que miran al este/oeste.
 2. **Que `itemUse` dispare al usar un ítem custom en el aire** (el documento ya lo lista como riesgo, sobre todo en táctil/consola). Si no dispara, la pieza igual se coloca usando el ítem sobre cualquier bloque cercano a la marca, porque `playerInteractWithBlock` sí dispara; si tampoco alcanza, la alternativa es darle a los ítems un componente de uso (`minecraft:use_modifiers`).
 3. **Escalera vanilla contra la base.** Colisión completa en bases y esquinas para darle cara de apoyo. Plan B listo detrás de `Config.LADDER_PLAN_B` (el script coloca la escalera con la orientación correcta al usarla cerca de la marca).
 4. **Cama vanilla sobre las tablas** (colisión de 13 px). Si el juego la rechaza, cambiar a 16 la permutación `planks > 0` en `deck.json` (el piso pasaría a 3,0 bloques, todavía sin daño al bajar).
@@ -55,6 +59,13 @@ Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWi
 10. **Rendimiento de las marcas**: hasta 160 partículas por caja, redibujadas cada 10 ticks por jugador cerca. Si cuesta, subir `MARKS_INTERVAL_TICKS` u `OUTLINE_STEP` en `config.ts`.
 11. **Sonidos**: todos los ids están en `sound_definitions.json` vanilla 1.26.60; el tono (`pitch`) es a gusto.
 12. **`slowness` como id de efecto por string** y el uso de `random.break` al gastarse el martillo.
+13. **Rotación inicial de la carpa**: se pasa `initialRotation` al crear la entidad además de `setRotation`, para que no aparezca torcida un instante.
+
+## Verificado en el juego (26/11, primera prueba del usuario)
+
+- Los 10 pasos se completan y la carpa se arma; la escalera vanilla se apoya en la base; la cama se puede poner y se duerme (quedaba 3 px flotando: corregido subiendo las tablas a 16 px).
+- `itemUse` en el aire sí dispara con ítems custom en Windows.
+- Con `format_version 1.26.50`: `ambient_occlusion` debe ser numérico y `minecraft:pushable` no existe (se quitó).
 
 ## 5. Valores provisorios para ajustar jugando (`src/config.ts` salvo que se indique)
 

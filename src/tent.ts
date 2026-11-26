@@ -3,7 +3,7 @@ import { world, type Player } from "@minecraft/server";
 import { pieces } from "./build.js";
 import { Entities, Items, Sounds } from "./ids.js";
 import { FLOOR_HEIGHT, pieceById, yawOfFacing } from "./layout.js";
-import { spawnItemAt } from "./pieces.js";
+import { canPlace, erasePiece, spawnItemAt, writePiece } from "./pieces.js";
 import { playSoundAt } from "./sound.js";
 import { getValidEntity, guarded, safeGetBlock } from "./safe.js";
 import { playersNear } from "./hud.js";
@@ -27,9 +27,12 @@ export function placeTent(build: Build, actor?: Player): boolean {
   const at = build.frame.platformCenter(FLOOR_HEIGHT + TENT_HEIGHT);
   if (!safeGetBlock(dim, at)) return false;
   if (build.data.tentEntity && tentIsIntact(build)) return false;
+  // The ridge runs along u so the open ends face the ladder side: the model's ridge is along its z axis,
+  // which the build's forward yaw would align with v, hence the extra 90 degrees.
+  const yaw = yawOfFacing(build.data.facing) + 90;
   try {
-    const entity = dim.spawnEntity(Entities.TENT, at);
-    entity.setRotation({ x: 0, y: yawOfFacing(build.data.facing) });
+    const entity = dim.spawnEntity(Entities.TENT, at, { initialRotation: yaw });
+    entity.setRotation({ x: 0, y: yaw });
     build.data.tentEntity = entity.id;
   } catch (e) {
     console.warn(`[scoutcamp] spawn tent: ${String(e)}`);
@@ -38,6 +41,9 @@ export function placeTent(build: Build, actor?: Player): boolean {
   build.setPlaced(piece.id, true);
   build.data.complete = true;
   store.save(build);
+  // The stake has done its job: it disappears from the ground while the tent stands (it is still "placed")
+  const stake = pieceById("stake");
+  if (stake) erasePiece(build, stake);
 
   playSoundAt(dim, at, Sounds.TENT_DONE);
   celebrate(build);
@@ -78,6 +84,9 @@ export function removeTent(build: Build, returnItem: boolean, actor?: Player): v
   if (piece) build.setPlaced(piece.id, false);
   build.data.complete = false;
   store.save(build);
+  // Disassembly goes back through the steps, so the stake returns to the ground
+  const stake = pieceById("stake");
+  if (stake && canPlace(build, stake) === "ok") writePiece(build, stake);
   if (dim && returnItem) spawnItemAt(dim, Items.ROLLED_TENT, 1, at);
   if (actor) sendMessage(actor, t(Keys.MSG_TENT_REMOVED));
   pieces.afterChange(build, before, actor);

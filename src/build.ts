@@ -145,6 +145,7 @@ export class Pieces {
         }
         continue;
       }
+      if (piece.kind === "stake" && build.data.complete) continue; // removed from the ground while the tent stands
       const intact = isIntact(build, piece);
       if (intact === undefined) continue;
       if (piece.kind === "hole" || piece.kind === "ladder") {

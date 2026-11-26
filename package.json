@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "watch": "esbuild src/main.ts --bundle --format=esm --target=es2022 --external:@minecraft/server --outfile=Scoutcamp_BP/scripts/main.js --watch",
     "textures": "node tools/gen-textures.mjs",
+    "geo": "node tools/gen-deck-geo.mjs",
     "check": "node tools/check-packs.mjs",
     "deploy": "pwsh -File ./deploy.ps1",
     "dev": "pwsh -File ./deploy.ps1 -Watch"

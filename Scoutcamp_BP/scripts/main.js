@@ -59,7 +59,8 @@ var Blocks = {
 var BlockStates = {
   PART: "scoutcamp:part",
   // post: "buried" | "middle"
-  POST: "scoutcamp:post",
+  JOINT: "scoutcamp:joint",
+  // deck: "none" | "pos" | "neg" — post tip present, beam leaves it toward +u or -u
   BEAM: "scoutcamp:beam",
   LASHED: "scoutcamp:lashed",
   JOIST: "scoutcamp:joist",
@@ -777,7 +778,8 @@ var LADDER_V = 0;
 var DECK_Y = 2;
 var VOLUME = { uMin: -1, uMax: 3, vMin: -1, vMax: 3, yMin: -1, yMax: 5 };
 var FOOTPRINT = { uMin: 0, uMax: 3, vMin: 0, vMax: 3 };
-var FLOOR_HEIGHT = DECK_Y + 13 / 16;
+var PX = { BEAM_BOTTOM: 1, BEAM_TOP: 7, JOIST_TOP: 12, BOARD_TOP: 16, NAIL_TOP: 17 };
+var FLOOR_HEIGHT = DECK_Y + PX.BOARD_TOP / 16;
 function range(a, b) {
   const out = [];
   for (let i = a; i <= b; i++) out.push(i);
@@ -802,7 +804,8 @@ function buildPieces() {
       step: 3,
       cells: range(-1, DECK_Y).map((y) => ({ u: c.u, v: c.v, y })),
       center: { u: c.u + 0.5, v: c.v + 0.5, y: 1 },
-      deck: { post: true },
+      deck: { joint: c.u === 0 ? "pos" : "neg" },
+      // the beam leaves the corner toward the platform
       consumes: Items.LONG_LOG,
       returns: Items.LONG_LOG
     });
@@ -1049,18 +1052,18 @@ function pieceLocalBox(piece) {
   const px = (n) => n / 16;
   switch (piece.kind) {
     case "beam":
-      return { uMin, uMax, vMin: vMin + px(5), vMax: vMax - px(5), yMin, yMax: yMin + px(6) };
+      return { uMin, uMax, vMin: vMin + px(5), vMax: vMax - px(5), yMin: yMin + px(PX.BEAM_BOTTOM), yMax: yMin + px(PX.BEAM_TOP) };
     case "lash":
-      return { uMin: uMin + px(3), uMax: uMax - px(3), vMin: vMin + px(3), vMax: vMax - px(3), yMin: yMin + px(1), yMax: yMin + px(5) };
+      return { uMin: uMin + px(3), uMax: uMax - px(3), vMin: vMin + px(3), vMax: vMax - px(3), yMin, yMax: yMin + px(8) };
     case "joist": {
       const offset = piece.deck?.joist === "offset" ? 0.5 : 0;
-      return { uMin: uMin + px(6) + offset, uMax: uMax - px(6) + offset, vMin, vMax, yMin: yMin + px(6), yMax: yMin + px(10) };
+      return { uMin: uMin + px(6) + offset, uMax: uMax - px(6) + offset, vMin, vMax, yMin: yMin + px(PX.BEAM_TOP), yMax: yMin + px(PX.JOIST_TOP) };
     }
     case "board":
     case "nail": {
       const bit = piece.deck?.planksBit ?? piece.deck?.nailedBit ?? 1;
       const half = bit === 1 ? { vMin, vMax: vMin + 0.5 } : { vMin: vMin + 0.5, vMax };
-      return { uMin, uMax, ...half, yMin: yMin + px(10), yMax: yMin + px(piece.kind === "nail" ? 14 : 13) };
+      return { uMin, uMax, ...half, yMin: yMin + px(PX.JOIST_TOP), yMax: yMin + px(piece.kind === "nail" ? PX.NAIL_TOP : PX.BOARD_TOP) };
     }
     default:
       return { uMin, uMax, vMin, vMax, yMin, yMax };
@@ -1070,14 +1073,14 @@ function boxesOverlap(a, b) {
   return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
 }
 function emptyDeck(facing) {
-  return { post: false, beam: false, lashed: false, joist: "none", planks: 0, nailed: 0, facing };
+  return { joint: "none", beam: false, lashed: false, joist: "none", planks: 0, nailed: 0, facing };
 }
 function deckIsEmpty(d) {
-  return !d.post && !d.beam && !d.lashed && d.joist === "none" && d.planks === 0 && d.nailed === 0;
+  return d.joint === "none" && !d.beam && !d.lashed && d.joist === "none" && d.planks === 0 && d.nailed === 0;
 }
 function applyContribution(d, c, on) {
   const out = { ...d };
-  if (c.post !== void 0) out.post = on;
+  if (c.joint !== void 0) out.joint = on ? c.joint : "none";
   if (c.beam !== void 0) out.beam = on;
   if (c.lashed !== void 0) out.lashed = on;
   if (c.joist !== void 0) out.joist = on ? c.joist : "none";
@@ -1087,7 +1090,7 @@ function applyContribution(d, c, on) {
 }
 function deckStatesToRecord(d) {
   return {
-    [BlockStates.POST]: d.post,
+    [BlockStates.JOINT]: d.joint,
     [BlockStates.BEAM]: d.beam,
     [BlockStates.LASHED]: d.lashed,
     [BlockStates.JOIST]: d.joist,
@@ -1097,20 +1100,21 @@ function deckStatesToRecord(d) {
   };
 }
 function deckStatesFromRecord(r, fallbackFacing) {
-  const post = r[BlockStates.POST];
+  const joint = r[BlockStates.JOINT];
   const beam = r[BlockStates.BEAM];
   const lashed = r[BlockStates.LASHED];
   const joist = r[BlockStates.JOIST];
   const planks = r[BlockStates.PLANKS];
   const nailed = r[BlockStates.NAILED];
   const facing = r[BlockStates.FACING];
-  if (typeof post !== "boolean" || typeof beam !== "boolean" || typeof lashed !== "boolean") return void 0;
+  if (joint !== "none" && joint !== "pos" && joint !== "neg") return void 0;
+  if (typeof beam !== "boolean" || typeof lashed !== "boolean") return void 0;
   if (joist !== "none" && joist !== "center" && joist !== "offset") return void 0;
   if (typeof planks !== "number" || typeof nailed !== "number") return void 0;
-  return { post, beam, lashed, joist, planks, nailed, facing: isFacing(facing) ? facing : fallbackFacing };
+  return { joint, beam, lashed, joist, planks, nailed, facing: isFacing(facing) ? facing : fallbackFacing };
 }
 function deckHas(d, c) {
-  if (c.post !== void 0 && !d.post) return false;
+  if (c.joint !== void 0 && d.joint !== c.joint) return false;
   if (c.beam !== void 0 && !d.beam) return false;
   if (c.lashed !== void 0 && !d.lashed) return false;
   if (c.joist !== void 0 && d.joist !== c.joist) return false;
@@ -1376,7 +1380,7 @@ function axisPoints(a, b, step) {
 function barForProgress(progress) {
   if (progress.step > STEP_COUNT) return t(Keys.BAR_DONE);
   if (progress.step === 1 || progress.step === STEP_COUNT) return t(Keys.BAR_STEP(progress.step));
-  return t(Keys.BAR_STEP(progress.step), counter(progress.done, progress.total));
+  return t(Keys.BAR_STEP(progress.step), String(progress.done));
 }
 var completedAt = /* @__PURE__ */ new Map();
 var DONE_BAR_TICKS = 1200;
@@ -1443,7 +1447,7 @@ var Hud = class {
       if (progress.step > STEP_COUNT) continue;
       const boxes = build.pendingPieces(progress.step).map((p) => build.frame.pieceOutline(p)).filter((b) => b !== void 0);
       if (progress.step === STEP_COUNT) {
-        boxes.push(build.frame.worldBox({ uMin: 0, uMax: 4, vMin: 0, vMax: 4, yMin: 2 + 13 / 16, yMax: 2 + 13 / 16 }));
+        boxes.push(build.frame.worldBox({ uMin: 0, uMax: 4, vMin: 0, vMax: 4, yMin: FLOOR_HEIGHT, yMax: FLOOR_HEIGHT }));
       }
       for (const player of players) for (const box of boxes) drawBox(player, box, Particles.WHITE);
     }
@@ -1565,7 +1569,7 @@ function writePiece(build, piece) {
         break;
       case "post":
         if (localY < 2) ok = setPost(block, localY < 0 ? "buried" : "middle") && ok;
-        else ok = setDeck(block, applyContribution(readDeck(block, facing) ?? emptyDeck(facing), { post: true }, true)) && ok;
+        else if (piece.deck) ok = setDeck(block, applyContribution(readDeck(block, facing) ?? emptyDeck(facing), piece.deck, true)) && ok;
         break;
       case "ladder":
         ok = placeLadderBlock(block, facing) && ok;
@@ -1594,7 +1598,7 @@ function erasePiece(build, piece) {
           if (block.typeId === Blocks.POST) setAir(block);
         } else {
           const deck = readDeck(block, facing);
-          if (deck) setDeck(block, applyContribution(deck, { post: true }, false));
+          if (deck && piece.deck) setDeck(block, applyContribution(deck, piece.deck, false));
         }
         break;
       case "ladder":
@@ -1630,7 +1634,7 @@ function isIntact(build, piece) {
           if (block.typeId !== Blocks.POST) return false;
         } else {
           const deck = readDeck(block, facing);
-          if (!deck || !deck.post) return false;
+          if (!deck || !piece.deck || !deckHas(deck, piece.deck)) return false;
         }
         break;
       case "ladder":
@@ -1688,9 +1692,10 @@ function placeTent(build, actor) {
   const at = build.frame.platformCenter(FLOOR_HEIGHT + TENT_HEIGHT);
   if (!safeGetBlock(dim, at)) return false;
   if (build.data.tentEntity && tentIsIntact(build)) return false;
+  const yaw = yawOfFacing(build.data.facing) + 90;
   try {
-    const entity = dim.spawnEntity(Entities.TENT, at);
-    entity.setRotation({ x: 0, y: yawOfFacing(build.data.facing) });
+    const entity = dim.spawnEntity(Entities.TENT, at, { initialRotation: yaw });
+    entity.setRotation({ x: 0, y: yaw });
     build.data.tentEntity = entity.id;
   } catch (e) {
     console.warn(`[scoutcamp] spawn tent: ${String(e)}`);
@@ -1699,6 +1704,8 @@ function placeTent(build, actor) {
   build.setPlaced(piece.id, true);
   build.data.complete = true;
   store.save(build);
+  const stake = pieceById("stake");
+  if (stake) erasePiece(build, stake);
   playSoundAt(dim, at, Sounds.TENT_DONE);
   celebrate(build);
   for (const p of playersNear(build, 24)) showTitle(p, t(Keys.TITLE_FINISHED), t(Keys.TITLE_FINISHED_SUB));
@@ -1734,6 +1741,8 @@ function removeTent(build, returnItem, actor) {
   if (piece) build.setPlaced(piece.id, false);
   build.data.complete = false;
   store.save(build);
+  const stake = pieceById("stake");
+  if (stake && canPlace(build, stake) === "ok") writePiece(build, stake);
   if (dim && returnItem) spawnItemAt(dim, Items.ROLLED_TENT, 1, at);
   if (actor) sendMessage(actor, t(Keys.MSG_TENT_REMOVED));
   pieces.afterChange(build, before, actor);
@@ -2074,6 +2083,7 @@ var Pieces = class {
         }
         continue;
       }
+      if (piece.kind === "stake" && build.data.complete) continue;
       const intact = isIntact(build, piece);
       if (intact === void 0) continue;
       if (piece.kind === "hole" || piece.kind === "ladder") {

@@ -155,7 +155,7 @@ export function writePiece(build: Build, piece: Piece): boolean {
         break;
       case "post":
         if (localY < 2) ok = setPost(block, localY < 0 ? "buried" : "middle") && ok;
-        else ok = setDeck(block, applyContribution(readDeck(block, facing) ?? emptyDeck(facing), { post: true }, true)) && ok;
+        else if (piece.deck) ok = setDeck(block, applyContribution(readDeck(block, facing) ?? emptyDeck(facing), piece.deck, true)) && ok;
         break;
       case "ladder":
         ok = placeLadderBlock(block, facing) && ok;
@@ -186,7 +186,7 @@ export function erasePiece(build: Build, piece: Piece): boolean {
           if (block.typeId === Blocks.POST) setAir(block);
         } else {
           const deck = readDeck(block, facing);
-          if (deck) setDeck(block, applyContribution(deck, { post: true }, false));
+          if (deck && piece.deck) setDeck(block, applyContribution(deck, piece.deck, false));
         }
         break;
       case "ladder":
@@ -225,7 +225,7 @@ export function isIntact(build: Build, piece: Piece): boolean | undefined {
           if (block.typeId !== Blocks.POST) return false;
         } else {
           const deck = readDeck(block, facing);
-          if (!deck || !deck.post) return false;
+          if (!deck || !piece.deck || !deckHas(deck, piece.deck)) return false;
         }
         break;
       case "ladder":

@@ -11,7 +11,15 @@
 //   textures/blocks/post.png  32x32 : bark (0,0) | log end (16,0) | dirt-bark (0,16) | dirt (16,16)
 //   textures/blocks/stake.png 32x32 : light wood (0,0) | red ribbon (16,0) | rest dark filler
 //   textures/entity/ground_log.png 128x32 : bark rows 0..15 full width | log end (0,16) and (16,16)
-//   textures/entity/tent.png 64x64 : olive canvas, darker band rows 48..63
+//   textures/entity/tent.png 128x128 : canvas outer A (0,0) 58x64 (right panel up face) |
+//                                      canvas outer B (58,0) 58x64 (left panel up face) |
+//                                      vertical pole strips cols 116..119 rows 0..67 (ridge up/down) |
+//                                      canvas inner (0,64) 58x64 (both panels' down faces) |
+//                                      wood end 2x2 at (58,68) | canvas hem rows 68..71 at cols 64..127 |
+//                                      horizontal pole strips rows 112..127 cols 58..127
+//                                      (ridge E/W 112/114, pole up/N/S/down 116/118/120/122)
+//                                      Canvas: u = along the slope (3 px hem at both u ends: ridge and
+//                                      feet), v = along the ridge (2 px seams every 16 px, symmetric in v).
 //   textures/items/*.png 16x16 RGBA icons, textures/particle/scoutcamp_dot.png 8x8
 //   Scoutcamp_BP/pack_icon.png, Scoutcamp_RP/pack_icon.png 64x64
 
@@ -118,6 +126,9 @@ const C = {
   dirt: [120, 85, 55],
   canvas: [98, 112, 62],
   canvasDark: [80, 92, 50],
+  canvasHem: [58, 68, 38],
+  pole: [132, 92, 52],
+  poleEnd: [96, 66, 38],
   grey: [120, 120, 125],
   greyDark: [80, 80, 86],
   paper: [228, 208, 162],
@@ -183,11 +194,41 @@ function paintRibbon(img, ox, oy, w, h, seed) {
       img.set(ox + x, oy + y, noisy(col, x, y, seed, 10));
     }
 }
-function paintCanvas(img, ox, oy, w, h, seed, bandFrom) {
+// Tent canvas panel, 58 x 64. u (x here) runs along the slope, v (y) along the ridge.
+// Symmetric in both axes on purpose: a 3 px reinforced hem at both u ends (one is the
+// ridge, the other the feet, whichever way the face UV maps) and 2 px seams at
+// v = 15/16, 31/32, 47/48 plus the v = 0 / 63 edges, so a z-mirrored render is identical.
+function paintTentCanvas(img, ox, oy, seed, inner) {
+  const W = 58, H = 64;
+  const base = inner ? add(C.canvas, -16) : C.canvas;
+  for (let y = 0; y < H; y++) {
+    const thread = (hash(0, y, seed) - 0.5) * 8; // weft threads run along the slope
+    const seam = y % 16 === 15 || y % 16 === 0;
+    for (let x = 0; x < W; x++) {
+      let col = add(base, thread + ((x + y) & 1 ? 3 : -3)); // faint weave
+      const hem = x < 3 || x >= W - 3;
+      if (hem) {
+        col = mix(col, C.canvasHem, 0.8);
+        if ((x === 2 || x === W - 3) && y % 3 === 1) col = add(col, 16); // stitches
+      } else if (seam) {
+        col = add(col, -14);
+        if (x % 4 === 1) col = add(col, 10); // stitch dots
+      }
+      img.set(ox + x, oy + y, noisy(col, x, y, seed + 1, inner ? 3 : 5));
+    }
+  }
+}
+// Pole wood: grain lines along the long axis (x, or y when vertical).
+function paintPoleWood(img, ox, oy, w, h, tint, seed, vertical = false) {
+  const base = add(C.pole, tint);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const base = y >= bandFrom ? C.canvasDark : C.canvas;
-      img.set(ox + x, oy + y, noisy(base, x, y, seed, 5));
+      const across = vertical ? x : y;
+      const along = vertical ? y : x;
+      let col = base;
+      if (hash(0, across, seed) < 0.3) col = add(col, -16); // grain lines
+      if (hash(along, across, seed + 7) < 0.05) col = add(col, -14); // knots / speckles
+      img.set(ox + x, oy + y, noisy(col, x, y, seed + 1, 6));
     }
 }
 
@@ -227,8 +268,26 @@ function groundLogTexture() {
   return img;
 }
 function tentTexture() {
-  const img = new Img(64, 64);
-  paintCanvas(img, 0, 0, 64, 64, 50, 48);
+  const img = new Img(128, 128);
+  paintFlat(img, 0, 0, 128, 128, C.canvasDark, 50, 4); // filler: nothing transparent
+  paintTentCanvas(img, 0, 0, 51, false); // outer A (right panel)
+  paintTentCanvas(img, 58, 0, 52, false); // outer B (left panel)
+  paintTentCanvas(img, 0, 64, 53, true); // inner (down faces)
+  // vertical strips for the ridge pole's up/down faces (2 x 68 each)
+  paintPoleWood(img, 116, 0, 12, 68, -10, 54, true); // filler cols 116..127
+  paintPoleWood(img, 116, 0, 2, 68, 14, 55, true); // ridge up (lit)
+  paintPoleWood(img, 118, 0, 2, 68, -22, 56, true); // ridge down (shaded)
+  // wood end grain tile (2x2 used, painted 4x4) and canvas hem strips for panel edges
+  paintFlat(img, 58, 68, 4, 4, C.poleEnd, 57, 8);
+  paintFlat(img, 64, 68, 64, 4, C.canvasHem, 58, 4);
+  // horizontal strips: ridge east/west, slope-pole & brace up/north/south/down
+  paintPoleWood(img, 58, 112, 70, 16, -10, 59); // filler
+  paintPoleWood(img, 58, 112, 70, 2, 0, 60); // ridge east
+  paintPoleWood(img, 58, 114, 70, 2, 0, 61); // ridge west
+  paintPoleWood(img, 58, 116, 70, 2, 14, 62); // pole up (outward, lit)
+  paintPoleWood(img, 58, 118, 70, 2, 0, 63); // pole north
+  paintPoleWood(img, 58, 120, 70, 2, 0, 64); // pole south
+  paintPoleWood(img, 58, 122, 70, 2, -22, 65); // pole down (faces the canvas)
   return img;
 }
 

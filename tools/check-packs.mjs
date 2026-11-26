@@ -31,11 +31,16 @@ function readJson(p) {
 const jsonFiles = [...walk(BP), ...walk(RP)].filter((p) => extname(p) === ".json");
 const json = new Map(jsonFiles.map((p) => [p, readJson(p)]));
 
-// ---- geometries defined in the RP
+// ---- geometries defined in the RP (id -> bone names)
 const geometries = new Set();
+const geometryBones = new Map();
 for (const [p, doc] of json) {
   if (!doc || !p.includes("models")) continue;
-  for (const g of doc["minecraft:geometry"] ?? []) if (g?.description?.identifier) geometries.add(g.description.identifier);
+  for (const g of doc["minecraft:geometry"] ?? []) {
+    if (!g?.description?.identifier) continue;
+    geometries.add(g.description.identifier);
+    geometryBones.set(g.description.identifier, new Set((g.bones ?? []).map((b) => b.name)));
+  }
 }
 
 // ---- textures
@@ -55,6 +60,13 @@ for (const p of walk(join(BP, "blocks"))) {
   const geo = b.components?.["minecraft:geometry"];
   const geoId = typeof geo === "string" ? geo : geo?.identifier;
   if (geoId && !geometries.has(geoId)) warn(`${b.description.identifier}: geometry ${geoId} not found`);
+  const visibility = typeof geo === "object" ? geo?.bone_visibility ?? {} : {};
+  const bones = geometryBones.get(geoId) ?? new Set();
+  for (const bone of Object.keys(visibility)) if (!bones.has(bone)) warn(`${b.description.identifier}: bone_visibility names bone ${bone} that geometry ${geoId} lacks`);
+  for (const bone of bones) if (Object.keys(visibility).length && !(bone in visibility)) warn(`${b.description.identifier}: geometry bone ${bone} has no bone_visibility entry (always visible)`);
+  const states = b.description?.states ?? {};
+  const molang = JSON.stringify([b.components, b.permutations]);
+  for (const m of molang.matchAll(/block_state\('([^']+)'\)/g)) if (!(m[1] in states)) warn(`${b.description.identifier}: Molang references unknown state ${m[1]}`);
   const mats = b.components?.["minecraft:material_instances"] ?? {};
   for (const [k, m] of Object.entries(mats)) if (m.texture && !terrain[m.texture]) warn(`${b.description.identifier}: material ${k} texture ${m.texture} not in terrain_texture.json`);
   const loot = b.components?.["minecraft:loot"];
@@ -117,7 +129,7 @@ const ids = readFileSync(join(root, "src", "ids.ts"), "utf8");
 for (const m of ids.matchAll(/"(scoutcamp:[a-z_]+)"/g)) {
   const id = m[1];
   const known = blockIds.has(id) || itemIds.has(id) || bpEntities.has(id) || particleIds.has(id);
-  const isState = /^scoutcamp:(part|post|beam|lashed|joist|planks|nailed|facing|builds|build:|next_id|got_plan|carry_slot|kit|plan|skip|reset|status)$/.test(id);
+  const isState = /^scoutcamp:(part|joint|beam|lashed|joist|planks|nailed|facing|builds|build:|next_id|got_plan|carry_slot|kit|plan|skip|reset|status)$/.test(id);
   if (!known && !isState) warn(`src/ids.ts references ${id} but no block/item/entity/particle defines it`);
 }
 

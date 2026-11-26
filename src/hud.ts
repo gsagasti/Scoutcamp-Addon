@@ -2,7 +2,7 @@
 import { system, world, type Player, type Vector3 } from "@minecraft/server";
 import { Config } from "./config.js";
 import { Particles, Sounds } from "./ids.js";
-import { STEP_COUNT } from "./layout.js";
+import { FLOOR_HEIGHT, STEP_COUNT } from "./layout.js";
 import { playSoundAt, playSoundTo } from "./sound.js";
 import { guarded, safeGetMainhand } from "./safe.js";
 import { Items } from "./ids.js";
@@ -49,7 +49,7 @@ export function drawRect(player: Player, min: Vector3, max: Vector3, y: number, 
 export function barForProgress(progress: StepProgress) {
   if (progress.step > STEP_COUNT) return t(Keys.BAR_DONE);
   if (progress.step === 1 || progress.step === STEP_COUNT) return t(Keys.BAR_STEP(progress.step));
-  return t(Keys.BAR_STEP(progress.step), counter(progress.done, progress.total));
+  return t(Keys.BAR_STEP(progress.step), String(progress.done)); // the lang text carries "/total"
 }
 
 const completedAt = new Map<string, number>();
@@ -131,7 +131,7 @@ export class Hud {
         .filter((b): b is { min: Vector3; max: Vector3 } => b !== undefined);
       if (progress.step === STEP_COUNT) {
         // the tent has no cells: outline the platform
-        boxes.push(build.frame.worldBox({ uMin: 0, uMax: 4, vMin: 0, vMax: 4, yMin: 2 + 13 / 16, yMax: 2 + 13 / 16 }));
+        boxes.push(build.frame.worldBox({ uMin: 0, uMax: 4, vMin: 0, vMax: 4, yMin: FLOOR_HEIGHT, yMax: FLOOR_HEIGHT }));
       }
       for (const player of players) for (const box of boxes) drawBox(player, box, Particles.WHITE);
     }
