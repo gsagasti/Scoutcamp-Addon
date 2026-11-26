@@ -8,9 +8,8 @@
       "crafting_table"
     ],
     "pattern": [
-      "I",
-      "S",
-      "S"
+      "I ",
+      "SS"
     ],
     "key": {
       "I": {

@@ -8,7 +8,10 @@
     },
     "components": {
       "minecraft:type_family": {
-        "family": ["scoutcamp_tent", "inanimate"]
+        "family": [
+          "scoutcamp_tent",
+          "inanimate"
+        ]
       },
       "minecraft:collision_box": {
         "width": 0.6,
@@ -22,12 +25,8 @@
         "has_collision": false,
         "has_gravity": false
       },
-      "minecraft:pushable": {
-        "is_pushable": false,
-        "is_pushable_by_piston": false
-      },
       "minecraft:knockback_resistance": {
-        "value": 1.0
+        "value": 1
       },
       "minecraft:damage_sensor": {
         "triggers": {
