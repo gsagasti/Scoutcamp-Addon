@@ -1,0 +1,186 @@
+// Using items on a build: which build, which step, which pending piece the player is aiming at, what gets
+// consumed. Also the periodic audit that keeps the saved state in line with the world.
+import { system, world, type Block, type ItemStack, type Player, type Vector3 } from "@minecraft/server";
+import { carry } from "./carry.js";
+import { Config } from "./config.js";
+import { hud } from "./hud.js";
+import { Blocks, Items } from "./ids.js";
+import { Inventory } from "./inventory.js";
+import { STEP_COUNT, STEP_ITEM } from "./layout.js";
+import { NailPiece, type Piece } from "./pieces.js";
+import { preview } from "./preview.js";
+import { defer, distance, guarded, safeGetInventory } from "./safe.js";
+import { store, type Build } from "./store.js";
+import { Keys, counter, itemName, recipeOf, sendMessage, t } from "./text.js";
+
+const USE_RANGE_TO_BUILD = 14; // a build counts as "near" when the player is within this distance of its center
+
+export class Builder {
+  private readonly lastUseTick = new Map<string, number>();
+
+  start(): void {
+    world.afterEvents.itemUse.subscribe((ev) => {
+      guarded("builder.itemUse", () => {
+        if (ev.source.isValid) this.handleUse(ev.source, ev.itemStack);
+      });
+    });
+
+    world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
+      guarded("builder.interactBlock", () => {
+        if (!ev.player.isValid) return;
+        const item = ev.beforeItemStack;
+        if (item) this.handleUse(ev.player, item);
+        else if (ev.block.typeId === Blocks.STAKE) this.showStatus(ev.player, ev.block);
+      });
+    });
+
+    if (Config.LADDER_PLAN_B) this.subscribeLadderPlanB();
+
+    // Holes dug and ladders placed or removed by vanilla means: re-count the affected build at once
+    world.afterEvents.playerBreakBlock.subscribe((ev) => guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
+    world.afterEvents.playerPlaceBlock.subscribe((ev) => guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
+
+    system.runInterval(() => guarded("builder.audit", () => this.audit()), Config.AUDIT_INTERVAL_TICKS);
+  }
+
+  // Plan B (spec section 11): the script places the ladder when the item is used near a marked cell
+  private subscribeLadderPlanB(): void {
+    world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
+      guarded("builder.ladderPlanB", () => {
+        if (ev.itemStack?.typeId !== Items.LADDER) return;
+        const build = this.nearestBuild(ev.player);
+        if (!build || build.currentStep() !== 7) return;
+        const piece = this.pickByAim(ev.player, build, build.pendingPieces(7));
+        if (!piece) return;
+        ev.cancel = true;
+        const id = ev.player.id;
+        defer("builder.ladderPlanB.place", () => {
+          const p = world.getAllPlayers().find((x) => x.id === id && x.isValid);
+          if (p) this.placeWithMaterials(build, piece, p);
+        });
+      });
+    });
+  }
+
+  private syncAt(block: Block, player: Player): void {
+    for (const build of store.buildsAt(block.dimension.id, block.location)) {
+      system.run(() => guarded("builder.sync", () => void build.syncWithWorld(player.isValid ? player : undefined)));
+    }
+  }
+
+  private audit(): void {
+    for (const build of store.all()) {
+      if (hud.playersNear(build, Config.MARKS_RANGE * 2).length === 0) continue;
+      build.syncWithWorld();
+    }
+  }
+
+  private nearestBuild(player: Player): Build | undefined {
+    return store.nearest(player.dimension.id, player.location, USE_RANGE_TO_BUILD, true);
+  }
+
+  // Both itemUse (air) and playerInteractWithBlock (block) can fire for one click: handle the first only
+  private handleUse(player: Player, item: ItemStack): void {
+    if (!item.typeId.startsWith("scoutcamp:")) return;
+    const tick = system.currentTick;
+    if (this.lastUseTick.get(player.id) === tick) return;
+    this.lastUseTick.set(player.id, tick);
+
+    if (item.typeId === Items.PLAN) {
+      preview.tryStake(player);
+      return;
+    }
+
+    const build = this.nearestBuild(player);
+    if (!build) return this.refuse(player, t(Keys.MSG_NO_BUILD_NEAR));
+
+    const step = build.currentStep();
+    if (step > STEP_COUNT) return;
+    if (STEP_ITEM[step] !== item.typeId) return this.refuse(player, t(Keys.MSG_WRONG_STEP, t(Keys.STEP_NAME(step))));
+    if (step === 9 && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, t(Keys.MSG_NEED_NAILS));
+
+    const candidates = build.pendingPieces(step).filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
+    const piece = step === STEP_COUNT ? candidates[0] : this.pickByAim(player, build, candidates);
+    if (!piece) return this.refuse(player, t(Keys.MSG_TOO_FAR));
+    this.placeWithMaterials(build, piece, player);
+  }
+
+  private refuse(player: Player, why: ReturnType<typeof t>): void {
+    sendMessage(player, why);
+    hud.denied(player);
+  }
+
+  // Places the piece and takes the materials from the player
+  placeWithMaterials(build: Build, piece: Piece, player: Player): void {
+    if (!build.place(piece, player)) return;
+    switch (piece.consumes) {
+      case undefined:
+        break;
+      case Items.LONG_LOG:
+        if (!carry.consumeCarriedLog(player)) Inventory.consumeHeld(player, Items.LONG_LOG);
+        break;
+      case Items.NAIL:
+        Inventory.remove(player, Items.NAIL, Config.NAILS_PER_BOARD);
+        Inventory.wearHammer(player);
+        break;
+      default:
+        Inventory.consumeHeld(player, piece.consumes);
+    }
+  }
+
+  // The pending piece closest to the player's line of sight (up to USE_RAY_MAX_DISTANCE, cut at the first block hit)
+  pickByAim(player: Player, build: Build, candidates: Piece[]): Piece | undefined {
+    let head: Vector3;
+    let dir: Vector3;
+    try {
+      head = player.getHeadLocation();
+      dir = player.getViewDirection();
+    } catch {
+      return undefined;
+    }
+    let maxD: number = Config.USE_RAY_MAX_DISTANCE;
+    try {
+      const hit = player.getBlockFromViewDirection({ maxDistance: Config.USE_RAY_MAX_DISTANCE, includePassableBlocks: false, includeLiquidBlocks: false });
+      if (hit) {
+        const hp = { x: hit.block.x + hit.faceLocation.x, y: hit.block.y + hit.faceLocation.y, z: hit.block.z + hit.faceLocation.z };
+        maxD = Math.min(maxD, distance(head, hp) + 0.75);
+      }
+    } catch {
+      // no hit info
+    }
+    const samples: Vector3[] = [];
+    for (let d = 0; d <= maxD; d += 0.25) samples.push({ x: head.x + dir.x * d, y: head.y + dir.y * d, z: head.z + dir.z * d });
+
+    let best: Piece | undefined;
+    let bestD: number = Config.PICK_MAX_DISTANCE;
+    for (const piece of candidates) {
+      const c = build.frame.point(piece.center);
+      for (const s of samples) {
+        const d = distance(c, s);
+        if (d < bestD) {
+          bestD = d;
+          best = piece;
+        }
+      }
+    }
+    return best;
+  }
+
+  // Empty-hand click on the stake: repeat the step, what is missing and the recipe
+  private showStatus(player: Player, stakeBlock: Block): void {
+    const build = store.buildsAt(stakeBlock.dimension.id, stakeBlock.location)[0];
+    if (!build) return;
+    const p = build.progress();
+    if (p.step > STEP_COUNT) {
+      sendMessage(player, t(Keys.BAR_DONE));
+      return;
+    }
+    sendMessage(player, t(Keys.MSG_STATUS, String(p.step), t(Keys.STEP_NAME(p.step)), counter(p.done, p.total)));
+    const need = STEP_ITEM[p.step];
+    if (!need) return;
+    sendMessage(player, t(Keys.MSG_STATUS_NEED, itemName(need), recipeOf(need)));
+    if (p.step === 9 && safeGetInventory(player)) sendMessage(player, t(Keys.MSG_STATUS_NEED, itemName(Items.NAIL), recipeOf(Items.NAIL)));
+  }
+}
+
+export const builder = new Builder();

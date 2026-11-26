@@ -1,88 +1,71 @@
 // Breaking rules (spec section 10): pieces come off in reverse order, and the script does the removal itself.
 import { world, type Block, type Player } from "@minecraft/server";
-import { pieces } from "./build.js";
-import { denied } from "./hud.js";
-import { type Piece } from "./layout.js";
+import { hud } from "./hud.js";
+import { BoardPiece, type Piece } from "./pieces.js";
 import { defer, floorVec, getValidPlayer, guarded } from "./safe.js";
 import { store, type Build } from "./store.js";
 import { Keys, sendMessage, t } from "./text.js";
 
-// Nails come off with their board, so for ordering they count as the boards' step
-function effectiveStep(piece: Piece): number {
-  return piece.kind === "nail" ? 8 : piece.step;
-}
-
-function highestEffectiveStep(build: Build): { step: number; kind: string } {
-  let step = 0;
-  let kind = "stake";
-  for (const p of build.placedPieces()) {
-    const s = effectiveStep(p);
-    if (s > step) {
-      step = s;
-      kind = p.kind === "nail" ? "board" : p.kind;
-    }
-  }
-  return { step, kind };
-}
-
-// When two boards share the cell, take the one under the point the player is looking at
-function pickBoard(build: Build, boards: Piece[], player: Player): Piece | undefined {
-  if (boards.length === 1) return boards[0];
-  try {
-    const hit = player.getBlockFromViewDirection({ maxDistance: 8 });
-    if (hit) {
-      const local = build.frame.localOf({ x: hit.block.x + hit.faceLocation.x, y: hit.block.y + hit.faceLocation.y, z: hit.block.z + hit.faceLocation.z });
-      const frac = local.v - Math.floor(local.v);
-      const wanted = frac < 0.5 ? 1 : 2;
-      const match = boards.find((b) => b.deck?.planksBit === wanted);
-      if (match) return match;
-    }
-  } catch {
-    // fall through
-  }
-  return boards[boards.length - 1];
-}
-
 export class Breaking {
   start(): void {
     world.beforeEvents.playerBreakBlock.subscribe((ev) => {
-      guarded("breaking.before", () => this.onBreak(ev.block, ev.player, () => (ev.cancel = true)));
+      guarded("breaking.before", () => {
+        if (this.onBreak(ev.block, ev.player)) ev.cancel = true;
+      });
     });
   }
 
-  private onBreak(block: Block, player: Player, cancel: () => void): void {
+  // Returns true when the break was taken over by the script (and vanilla must be cancelled)
+  private onBreak(block: Block, player: Player): boolean {
     const cell = floorVec(block.location);
-    const builds = store.buildsAt(block.dimension.id, cell);
-    for (const build of builds) {
+    for (const build of store.buildsAt(block.dimension.id, cell)) {
       const here = build.piecesAt(cell).filter((p) => build.isPlaced(p.id) && p.kind !== "nail");
       if (here.length === 0) continue; // e.g. the ground block of a hole: vanilla breaks it
 
-      // the piece the player is removing: the highest step at that cell
-      const top = Math.max(...here.map(effectiveStep));
-      const candidates = here.filter((p) => effectiveStep(p) === top);
-      const piece = candidates[0]?.kind === "board" ? pickBoard(build, candidates, player) : candidates[0];
+      const piece = this.pieceToRemove(build, here, player);
       if (!piece) continue;
-
-      cancel();
-      const highest = highestEffectiveStep(build);
-      if (effectiveStep(piece) < highest.step) {
-        const id = player.id;
+      const highest = build.highestEffectiveStep();
+      const playerId = player.id;
+      if (piece.effectiveStep < highest.step) {
         defer("breaking.deny", () => {
-          const p = getValidPlayer(id);
+          const p = getValidPlayer(playerId);
           if (!p) return;
           sendMessage(p, t(Keys.MSG_REMOVE_FIRST, t(Keys.PIECE(highest.kind))));
-          denied(p);
+          hud.denied(p);
         });
-        return;
+      } else {
+        defer("breaking.remove", () => {
+          const current = store.get(build.id);
+          if (current && current.isPlaced(piece.id)) current.remove(piece, getValidPlayer(playerId));
+        });
       }
-      const id = player.id;
-      defer("breaking.remove", () => {
-        const current = store.get(build.id);
-        if (!current || !current.isPlaced(piece.id)) return;
-        pieces.remove(current, piece, getValidPlayer(id));
-      });
-      return;
+      return true;
     }
+    return false;
+  }
+
+  // The piece the player is taking off that cell: the highest step there; between two boards, the half under the aim
+  private pieceToRemove(build: Build, here: Piece[], player: Player): Piece | undefined {
+    const top = Math.max(...here.map((p) => p.effectiveStep));
+    const candidates = here.filter((p) => p.effectiveStep === top);
+    const boards = candidates.filter((p): p is BoardPiece => p instanceof BoardPiece);
+    if (boards.length > 1) return this.boardUnderAim(build, boards, player);
+    return candidates[0];
+  }
+
+  private boardUnderAim(build: Build, boards: BoardPiece[], player: Player): BoardPiece | undefined {
+    try {
+      const hit = player.getBlockFromViewDirection({ maxDistance: 8 });
+      if (hit) {
+        const local = build.frame.localOf({ x: hit.block.x + hit.faceLocation.x, y: hit.block.y + hit.faceLocation.y, z: hit.block.z + hit.faceLocation.z });
+        const wanted = local.v - Math.floor(local.v) < 0.5 ? "a" : "b";
+        const match = boards.find((b) => b.half === wanted);
+        if (match) return match;
+      }
+    } catch {
+      // fall through
+    }
+    return boards[boards.length - 1];
   }
 }
 

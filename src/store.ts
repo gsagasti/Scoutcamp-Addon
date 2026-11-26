@@ -1,7 +1,12 @@
-// Persistence of builds in world dynamic properties + in-memory index from world cell to pieces.
-import type { Dimension } from "@minecraft/server";
-import { Props } from "./ids.js";
-import { Frame, PIECES, STEP_COUNT, isFacing, pieceById, piecesOfStep, type Facing, type Piece } from "./layout.js";
+// A Build is one tent under construction: where it stands, which pieces are placed, and the operations on it
+// (place, remove, sync with the world). The Store persists builds in world dynamic properties and indexes
+// their cells.
+import type { Dimension, Player } from "@minecraft/server";
+import { hud } from "./hud.js";
+import { Items, Props, Sounds } from "./ids.js";
+import { Frame, STEP_COUNT, isFacing, type Facing } from "./layout.js";
+import { layout, spawnItemAt, type Piece } from "./pieces.js";
+import { playSoundAt } from "./sound.js";
 import {
   cellKey,
   isInt,
@@ -13,6 +18,7 @@ import {
   safeSetWorldProperty,
   type CellPos,
 } from "./safe.js";
+import { Keys, sendMessage, t } from "./text.js";
 
 export interface BuildData {
   id: string;
@@ -33,6 +39,7 @@ export interface StepProgress {
 
 export class Build {
   readonly frame: Frame;
+  readonly layout = layout;
   private readonly placedSet: Set<string>;
 
   constructor(readonly data: BuildData) {
@@ -52,11 +59,13 @@ export class Build {
     return safeGetDimension(this.data.dimension);
   }
 
+  // ---- state ----
+
   isPlaced(pieceId: string): boolean {
     return this.placedSet.has(pieceId);
   }
 
-  setPlaced(pieceId: string, on: boolean): boolean {
+  private setPlaced(pieceId: string, on: boolean): boolean {
     const had = this.placedSet.has(pieceId);
     if (on === had) return false;
     if (on) this.placedSet.add(pieceId);
@@ -66,18 +75,13 @@ export class Build {
   }
 
   placedPieces(): Piece[] {
-    const out: Piece[] = [];
-    for (const id of this.placedSet) {
-      const p = pieceById(id);
-      if (p) out.push(p);
-    }
-    return out;
+    return this.layout.pieces.filter((p) => this.placedSet.has(p.id));
   }
 
-  // The current step is the first one with a pending piece (spec: breaking a piece moves the build back)
+  // The current step is the first one with a pending piece, so removing a piece moves the build back
   progress(): StepProgress {
     for (let step = 1; step <= STEP_COUNT; step++) {
-      const pieces = piecesOfStep(step);
+      const pieces = this.layout.ofStep(step);
       const done = pieces.filter((p) => this.placedSet.has(p.id)).length;
       if (done < pieces.length) return { step, done, total: pieces.length };
     }
@@ -89,20 +93,26 @@ export class Build {
   }
 
   pendingPieces(step: number): Piece[] {
-    return piecesOfStep(step).filter((p) => !this.placedSet.has(p.id));
+    return this.layout.ofStep(step).filter((p) => !this.placedSet.has(p.id));
   }
 
-  // Highest step that has at least one placed piece (0 when nothing is placed)
-  highestPlacedStep(): number {
-    let max = 0;
-    for (const p of this.placedPieces()) if (p.step > max) max = p.step;
-    return max;
+  // The latest placed step, as the disassembly order sees it (nails count with their board)
+  highestEffectiveStep(): { step: number; kind: string } {
+    let step = 0;
+    let kind = "stake";
+    for (const p of this.placedPieces()) {
+      if (p.effectiveStep > step) {
+        step = p.effectiveStep;
+        kind = p.kind === "nail" ? "board" : p.kind;
+      }
+    }
+    return { step, kind };
   }
 
   // Pieces (placed or not) that occupy a world cell
   piecesAt(cell: CellPos): Piece[] {
     const out: Piece[] = [];
-    for (const p of PIECES) {
+    for (const p of this.layout.pieces) {
       for (const c of p.cells) {
         const w = this.frame.cell(c);
         if (w.x === cell.x && w.y === cell.y && w.z === cell.z) {
@@ -117,6 +127,123 @@ export class Build {
   toJSON(): string {
     return JSON.stringify(this.data);
   }
+
+  // ---- operations ----
+
+  // Writes the piece into the world and records it. Tells the actor when the spot is blocked.
+  place(piece: Piece, actor?: Player): boolean {
+    const before = this.progress();
+    const result = piece.canPlace(this);
+    if (result !== "ok") {
+      if (actor) {
+        sendMessage(actor, t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
+        hud.denied(actor);
+      }
+      return false;
+    }
+    if (!piece.write(this)) {
+      if (actor) hud.denied(actor);
+      return false;
+    }
+    this.setPlaced(piece.id, true);
+    const dim = this.dimension();
+    if (dim && piece.kind !== "tent") playSoundAt(dim, this.frame.point(piece.center), piece.sound);
+    this.afterChange(before, actor);
+    return true;
+  }
+
+  // Removes a placed piece (and whatever comes off with it), returns the material, re-evaluates the step.
+  // Removing the stake cancels the whole build.
+  remove(piece: Piece, actor?: Player): void {
+    const before = this.progress();
+    if (piece === this.layout.stake) {
+      this.cancel(actor);
+      return;
+    }
+    for (const p of piece.removedWith(this)) {
+      p.erase(this);
+      this.setPlaced(p.id, false);
+      p.dropReturns(this);
+    }
+    const dim = this.dimension();
+    if (dim) playSoundAt(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
+    if (actor) sendMessage(actor, t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, t(Keys.PIECE(piece.kind))));
+    this.afterChange(before, actor);
+  }
+
+  // The stake comes out: the plan goes back to the ground and the build is forgotten
+  private cancel(actor?: Player): void {
+    const stake = this.layout.stake;
+    stake.erase(this);
+    const dim = this.dimension();
+    if (dim) {
+      spawnItemAt(dim, Items.PLAN, 1, this.frame.point(stake.center));
+      playSoundAt(dim, this.frame.point(stake.center), Sounds.PLACE_WOOD);
+    }
+    store.remove(this.id);
+    if (actor) sendMessage(actor, t(Keys.MSG_PLAN_RETURNED));
+  }
+
+  // Debug: erase every placed piece from the world and forget the build
+  destroy(): void {
+    for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
+    store.remove(this.id);
+  }
+
+  // Compares the saved state with the world (spec section 12). Holes and ladders are counted from the world,
+  // other missing pieces are given up as lost. Unreadable cells leave the build untouched.
+  syncWithWorld(actor?: Player): boolean {
+    const before = this.progress();
+    let changed = false;
+    for (const piece of this.layout.pieces) {
+      if (piece === this.layout.stake && this.data.complete) continue; // off the ground while the tent stands
+      const intact = piece.isIntact(this);
+      if (intact === undefined) continue;
+      if (piece.countedFromWorld) {
+        if (this.setPlaced(piece.id, intact)) changed = true;
+      } else if (!intact && this.isPlaced(piece.id)) {
+        this.setPlaced(piece.id, false);
+        if (piece === this.layout.tent) this.data.tentEntity = undefined;
+        changed = true;
+      }
+    }
+    if (changed) {
+      const after = this.progress();
+      if (actor && after.step === before.step && after.done > before.done) {
+        const sample = this.layout.ofStep(after.step)[0];
+        const dim = this.dimension();
+        if (sample && dim) playSoundAt(dim, actor.location, sample.sound);
+      }
+      this.afterChange(before, actor);
+    }
+    return changed;
+  }
+
+  // Debug "skip": every pending piece of the current step goes in, no materials needed
+  forceStep(operator?: Player): number {
+    const before = this.progress();
+    if (before.step > STEP_COUNT) return 0;
+    let n = 0;
+    for (const piece of this.pendingPieces(before.step)) {
+      if (piece.force(this)) {
+        this.setPlaced(piece.id, true);
+        n++;
+      }
+    }
+    this.afterChange(before, operator);
+    return n;
+  }
+
+  // Shared epilogue after any change: keep the complete flag honest, persist, tell the players
+  private afterChange(before: StepProgress, actor?: Player): void {
+    const after = this.progress();
+    const complete = after.step > STEP_COUNT;
+    const justFinished = complete && !this.data.complete;
+    this.data.complete = complete;
+    store.save(this);
+    if (justFinished) hud.announceFinished(this, actor);
+    else hud.announceChange(this, before, actor);
+  }
 }
 
 function parseBuild(raw: unknown): BuildData | undefined {
@@ -128,14 +255,13 @@ function parseBuild(raw: unknown): BuildData | undefined {
   if (!isStringArray(placed)) return undefined;
   if (typeof complete !== "boolean") return undefined;
   if (tentEntity !== undefined && typeof tentEntity !== "string") return undefined;
-  const validPlaced = placed.filter((p) => pieceById(p) !== undefined);
   const data: BuildData = {
     id,
     dimension,
     origin: { x: origin.x, y: origin.y, z: origin.z },
     facing,
     owner,
-    placed: validPlaced,
+    placed: placed.filter((p) => layout.byId(p) !== undefined),
     complete,
   };
   if (tentEntity !== undefined) data.tentEntity = tentEntity;
@@ -178,15 +304,12 @@ export class Store {
     return this.builds.get(id);
   }
 
-  nextId(): string {
+  // Creates and persists a new build at a frame, owned by a player
+  create(dimensionId: string, frame: Frame, ownerId: string): Build {
     const raw = safeGetWorldProperty(Props.NEXT_ID);
     const n = isInt(raw) ? raw : 1;
     safeSetWorldProperty(Props.NEXT_ID, n + 1);
-    return `b${n}`;
-  }
-
-  add(data: BuildData): Build {
-    const build = new Build(data);
+    const build = new Build({ id: `b${n}`, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false });
     this.index(build);
     this.save(build);
     this.saveIds();
@@ -202,6 +325,7 @@ export class Store {
   }
 
   save(build: Build): void {
+    if (!this.builds.has(build.id)) return; // cancelled meanwhile
     safeSetWorldProperty(Props.BUILD_PREFIX + build.id, build.toJSON());
   }
 
@@ -242,7 +366,7 @@ export class Store {
 
   private index(build: Build): void {
     this.builds.set(build.id, build);
-    for (const p of PIECES) {
+    for (const p of build.layout.pieces) {
       for (const c of p.cells) {
         const key = cellKey(build.dimensionId, build.frame.cell(c));
         let set = this.cellIndex.get(key);
@@ -257,7 +381,7 @@ export class Store {
 
   private unindex(build: Build): void {
     this.builds.delete(build.id);
-    for (const p of PIECES) {
+    for (const p of build.layout.pieces) {
       for (const c of p.cells) {
         const key = cellKey(build.dimensionId, build.frame.cell(c));
         const set = this.cellIndex.get(key);
