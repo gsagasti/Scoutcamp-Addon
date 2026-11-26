@@ -11,7 +11,7 @@ export const Blocks = {
 
 export const BlockStates = {
   PART: "scoutcamp:part", // post: "buried" | "middle"
-  JOINT: "scoutcamp:joint", // deck: "none" | "pos" | "neg" — post tip present, beam leaves it toward +u or -u
+  JOINT: "scoutcamp:joint", // deck: "none" | "vneg" | "vpos" — post tip present, notch facing the outer side in v
   BEAM: "scoutcamp:beam",
   LASHED: "scoutcamp:lashed",
   JOIST: "scoutcamp:joist", // "none" | "center" | "offset"

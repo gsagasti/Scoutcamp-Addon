@@ -52,7 +52,7 @@ var BlockStates = {
   PART: "scoutcamp:part",
   // post: "buried" | "middle"
   JOINT: "scoutcamp:joint",
-  // deck: "none" | "pos" | "neg" — post tip present, beam leaves it toward +u or -u
+  // deck: "none" | "vneg" | "vpos" — post tip present, notch facing the outer side in v
   BEAM: "scoutcamp:beam",
   LASHED: "scoutcamp:lashed",
   JOIST: "scoutcamp:joist",
@@ -959,7 +959,7 @@ var DeckCell = class _DeckCell {
       const planks = r[BlockStates.PLANKS];
       const nailed = r[BlockStates.NAILED];
       const facing = r[BlockStates.FACING];
-      if (joint !== "none" && joint !== "pos" && joint !== "neg") return void 0;
+      if (joint !== "none" && joint !== "vneg" && joint !== "vpos") return void 0;
       if (typeof beam !== "boolean" || typeof lashed !== "boolean") return void 0;
       if (joist !== "none" && joist !== "center" && joist !== "offset") return void 0;
       if (typeof planks !== "number" || typeof nailed !== "number") return void 0;
@@ -1202,8 +1202,8 @@ var PostPiece = class extends LogPiece {
       3,
       range(-1, DECK_Y).map((y) => ({ u: corner.u, v: corner.v, y })),
       { u: corner.u + 0.5, v: corner.v + 0.5, y: 1 },
-      { joint: corner.u === 0 ? "pos" : "neg" }
-      // the beam leaves the corner toward the platform
+      { joint: corner.v === 0 ? "vneg" : "vpos" }
+      // the notch faces away from the platform
     );
   }
   get dropYawOffset() {

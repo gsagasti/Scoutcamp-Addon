@@ -9,8 +9,8 @@
       "states": {
         "scoutcamp:joint": [
           "none",
-          "pos",
-          "neg"
+          "vneg",
+          "vpos"
         ],
         "scoutcamp:beam": [
           false,
@@ -49,20 +49,14 @@
       "minecraft:geometry": {
         "identifier": "geometry.scoutcamp.deck",
         "bone_visibility": {
-          "tip_px": "(q.block_state('scoutcamp:facing') == 'north' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'south' && q.block_state('scoutcamp:joint') == 'neg')",
-          "tip_nx": "(q.block_state('scoutcamp:facing') == 'south' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'north' && q.block_state('scoutcamp:joint') == 'neg')",
-          "tip_pz": "(q.block_state('scoutcamp:facing') == 'east' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'west' && q.block_state('scoutcamp:joint') == 'neg')",
-          "tip_nz": "(q.block_state('scoutcamp:facing') == 'west' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'east' && q.block_state('scoutcamp:joint') == 'neg')",
-          "beam_x": "q.block_state('scoutcamp:beam') && q.block_state('scoutcamp:joint') == 'none' && (q.block_state('scoutcamp:facing') == 'north' || q.block_state('scoutcamp:facing') == 'south')",
-          "beam_z": "q.block_state('scoutcamp:beam') && q.block_state('scoutcamp:joint') == 'none' && (q.block_state('scoutcamp:facing') == 'east' || q.block_state('scoutcamp:facing') == 'west')",
-          "beam_px": "q.block_state('scoutcamp:beam') && ((q.block_state('scoutcamp:facing') == 'north' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'south' && q.block_state('scoutcamp:joint') == 'neg'))",
-          "beam_nx": "q.block_state('scoutcamp:beam') && ((q.block_state('scoutcamp:facing') == 'south' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'north' && q.block_state('scoutcamp:joint') == 'neg'))",
-          "beam_pz": "q.block_state('scoutcamp:beam') && ((q.block_state('scoutcamp:facing') == 'east' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'west' && q.block_state('scoutcamp:joint') == 'neg'))",
-          "beam_nz": "q.block_state('scoutcamp:beam') && ((q.block_state('scoutcamp:facing') == 'west' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'east' && q.block_state('scoutcamp:joint') == 'neg'))",
-          "rope_px": "q.block_state('scoutcamp:lashed') && ((q.block_state('scoutcamp:facing') == 'north' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'south' && q.block_state('scoutcamp:joint') == 'neg'))",
-          "rope_nx": "q.block_state('scoutcamp:lashed') && ((q.block_state('scoutcamp:facing') == 'south' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'north' && q.block_state('scoutcamp:joint') == 'neg'))",
-          "rope_pz": "q.block_state('scoutcamp:lashed') && ((q.block_state('scoutcamp:facing') == 'east' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'west' && q.block_state('scoutcamp:joint') == 'neg'))",
-          "rope_nz": "q.block_state('scoutcamp:lashed') && ((q.block_state('scoutcamp:facing') == 'west' && q.block_state('scoutcamp:joint') == 'pos') || (q.block_state('scoutcamp:facing') == 'east' && q.block_state('scoutcamp:joint') == 'neg'))",
+          "tip_pz": "(q.block_state('scoutcamp:facing') == 'north' && q.block_state('scoutcamp:joint') == 'vneg') || (q.block_state('scoutcamp:facing') == 'south' && q.block_state('scoutcamp:joint') == 'vpos')",
+          "tip_nz": "(q.block_state('scoutcamp:facing') == 'north' && q.block_state('scoutcamp:joint') == 'vpos') || (q.block_state('scoutcamp:facing') == 'south' && q.block_state('scoutcamp:joint') == 'vneg')",
+          "tip_nx": "(q.block_state('scoutcamp:facing') == 'east' && q.block_state('scoutcamp:joint') == 'vneg') || (q.block_state('scoutcamp:facing') == 'west' && q.block_state('scoutcamp:joint') == 'vpos')",
+          "tip_px": "(q.block_state('scoutcamp:facing') == 'east' && q.block_state('scoutcamp:joint') == 'vpos') || (q.block_state('scoutcamp:facing') == 'west' && q.block_state('scoutcamp:joint') == 'vneg')",
+          "beam_x": "q.block_state('scoutcamp:beam') && (q.block_state('scoutcamp:facing') == 'north' || q.block_state('scoutcamp:facing') == 'south')",
+          "beam_z": "q.block_state('scoutcamp:beam') && (q.block_state('scoutcamp:facing') == 'east' || q.block_state('scoutcamp:facing') == 'west')",
+          "rope_x": "q.block_state('scoutcamp:lashed') && (q.block_state('scoutcamp:facing') == 'north' || q.block_state('scoutcamp:facing') == 'south')",
+          "rope_z": "q.block_state('scoutcamp:lashed') && (q.block_state('scoutcamp:facing') == 'east' || q.block_state('scoutcamp:facing') == 'west')",
           "joist_c_z": "q.block_state('scoutcamp:joist') == 'center' && (q.block_state('scoutcamp:facing') == 'north' || q.block_state('scoutcamp:facing') == 'south')",
           "joist_c_x": "q.block_state('scoutcamp:joist') == 'center' && (q.block_state('scoutcamp:facing') == 'east' || q.block_state('scoutcamp:facing') == 'west')",
           "joist_o_px": "q.block_state('scoutcamp:joist') == 'offset' && q.block_state('scoutcamp:facing') == 'north'",

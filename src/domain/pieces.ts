@@ -9,7 +9,7 @@ import { Safe, type CellPos } from "../util/safe.js";
 
 export type PieceKind = "stake" | "hole" | "post" | "beam" | "lash" | "joist" | "ladder" | "board" | "nail" | "tent";
 export type JoistState = "none" | "center" | "offset";
-export type JointState = "none" | "pos" | "neg"; // post tip; the beam leaves it toward +u (pos) or -u (neg)
+export type JointState = "none" | "vneg" | "vpos"; // post tip, with its half-lap notch facing the outer side (-v or +v)
 export type PlaceResult = "ok" | "blocked" | "unreadable";
 
 // What a piece contributes to a scoutcamp:deck cell (level y=2)
@@ -82,7 +82,7 @@ export class DeckCell {
       const planks = r[BlockStates.PLANKS];
       const nailed = r[BlockStates.NAILED];
       const facing = r[BlockStates.FACING];
-      if (joint !== "none" && joint !== "pos" && joint !== "neg") return undefined;
+      if (joint !== "none" && joint !== "vneg" && joint !== "vpos") return undefined;
       if (typeof beam !== "boolean" || typeof lashed !== "boolean") return undefined;
       if (joist !== "none" && joist !== "center" && joist !== "offset") return undefined;
       if (typeof planks !== "number" || typeof nailed !== "number") return undefined;
@@ -387,7 +387,7 @@ export class PostPiece extends LogPiece {
       3,
       range(-1, DECK_Y).map((y) => ({ u: corner.u, v: corner.v, y })),
       { u: corner.u + 0.5, v: corner.v + 0.5, y: 1 },
-      { joint: corner.u === 0 ? "pos" : "neg" }, // the beam leaves the corner toward the platform
+      { joint: corner.v === 0 ? "vneg" : "vpos" }, // the notch faces away from the platform
     );
   }
 

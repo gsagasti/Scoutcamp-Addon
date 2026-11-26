@@ -3,8 +3,7 @@
 //
 // Model space: x and z from -8 to 8, y from 0 to 16 (nails poke out to 17). Pixel stacking: post tip 0..7 (with the
 // half-lap notch cut from y=1 up on the beam side), beam 1..7, joist 7..12, boards 12..16, nails 16..17.
-// Axis naming: a "px" bone is the variant built for the local +u axis being world +x (beam along x, leaving the post
-// toward +x). px/nx: along world x, toward +x / -x. pz/nz: along world z. x / z: full length along that axis.
+// Axis naming: px/nx/pz/nz = the world direction a one-sided piece faces (the post notch); x / z = along that axis.
 //
 // Usage: node tools/gen-deck-geo.mjs
 import { writeFileSync } from "node:fs";
@@ -75,30 +74,30 @@ function bone(name, cubes) {
   bones.push({ name, pivot: [0, 0, 0], cubes });
 }
 
-// ---- Post tip with a half-lap notch (built for the beam leaving toward +x):
-// the back half keeps its full height, the front half is cut down to a 1 px ledge the beam rests on.
+// ---- Post tip with a half-lap notch on the OUTER side of the platform (built for the notch facing +x):
+// the inner half keeps its full height, the outer half is cut down to a 1 px ledge the beam rests on.
 const tip = [oriented([-4, 0, -4], [4, 7, 8], "bark", "end", "y"), oriented([0, 0, -4], [4, 1, 8], "bark", "end", "y")];
 for (const o of ORIENTATIONS) bone(`tip_${o}`, tip.map((c) => rotate(c, o)));
 
-// ---- Beam: full length through a cell without a post, or sitting in the notch with its end grain showing
-// just past the post's back face (-4.1 instead of -4 so the two faces never coincide).
+// ---- Beam: full length through every cell of its row; at the corners it lies in the notch and overhangs the post by 4 px
 bone("beam_x", [cube([-8, 1, -3], [16, 6, 6], "bark", "end", "x")]);
 bone("beam_z", [cube([-3, 1, -8], [6, 6, 16], "bark", "end", "z")]);
-const beamInNotch = oriented([-4.1, 1, -3], [12.1, 6, 6], "bark", "end", "x");
-for (const o of ORIENTATIONS) bone(`beam_${o}`, [rotate(beamInNotch, o)]);
 
-// ---- Square lashing: a ring around the post tip plus a band around the beam just outside the post
-const lashing = [
+// ---- Square lashing: a ring around the post tip plus a band around the beam on each side of the post
+const ring = [
   oriented([-5, 3, -5], [10, 3, 1], "rope"),
   oriented([-5, 3, 4], [10, 3, 1], "rope"),
   oriented([-5, 3, -4], [1, 3, 8], "rope"),
   oriented([4, 3, -4], [1, 3, 8], "rope"),
+];
+const band = [
   oriented([5, 7, -3], [1.5, 1, 6], "rope"), // over the beam
   oriented([5, 0, -3], [1.5, 1, 6], "rope"), // under the beam
   oriented([5, 0, -4], [1.5, 8, 1], "rope"), // beside the beam
   oriented([5, 0, 3], [1.5, 8, 1], "rope"),
 ];
-for (const o of ORIENTATIONS) bone(`rope_${o}`, lashing.map((c) => rotate(c, o)));
+bone("rope_x", [...ring.map((c) => rotate(c, "px")), ...band.map((c) => rotate(c, "px")), ...band.map((c) => rotate(c, "nx"))]);
+bone("rope_z", [...ring.map((c) => rotate(c, "pz")), ...band.map((c) => rotate(c, "pz")), ...band.map((c) => rotate(c, "nz"))]);
 
 // ---- Joists: centered along the v axis (z for north/south builds, x for east/west), or shifted half a block toward +u
 bone("joist_c_z", [cube([-2, 7, -8], [4, 5, 16], "joist")]);
