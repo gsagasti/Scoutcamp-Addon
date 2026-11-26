@@ -92,7 +92,7 @@ Se desarma en orden inverso rompiendo las piezas (todo se recupera menos los cla
 | Tabla | 2 tablones |
 | Soga | 2 hilos, o 3 enredaderas |
 | Clavo | 1 pepita de hierro |
-| Martillo | 1 lingote de hierro sobre 2 palos (en columna) |
+| Martillo | 1 lingote de hierro arriba a la izquierda y 2 palos en la fila de abajo (en L) |
 | Carpa enrollada | 6 lanas (dos filas) + palo, soga, palo (fila de abajo) |
 
 Materiales de una carpa chica: 6 troncos largos, 3 clavaderas, 8 tablas, 4 sogas, 24 clavos, 1 martillo, 3 escaleras, 1 carpa enrollada y una pala.

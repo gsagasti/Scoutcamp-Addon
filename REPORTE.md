@@ -36,6 +36,8 @@
 | Permiso de operador en `/scriptevent` | `Player.playerPermissionLevel >= PlayerPermissionLevel.Operator` | Eso (además del propio permiso que exige `/scriptevent`). |
 | Partículas "solo para ese jugador" | `Player.spawnParticle` | Eso, con tres partículas propias (`scoutcamp:mark_white/green/red`). |
 | `lockMode`, `keepOnDeath` | Estables en `ItemStack` | Tronco cargado: `ItemLockMode.slot` + `keepOnDeath`. |
+| `minecraft:pushable` (entidades) | No está en el esquema del formato 1.26.50 (vanilla lo usa solo hasta 1.26.0; ahora son `pushable_by_entity` / `pushable_by_block`) | Se quitó: sin esos componentes la entidad no es empujable ni por jugadores ni por pistones. |
+| `ambient_occlusion: false` en `material_instances` | En 1.26.50 es numérico | `0.0`. |
 
 Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWithEntity` before, `entityHitEntity`, `entityDie`, `playerSpawn`, `worldLoad`, `getBlockFromViewDirection`, `setActionBar`/`setTitle` con `RawMessage`, `BlockPermutation.resolve`, `minecraft:transformation` y `bone_visibility` por permutación) existe en la 2.11.0 estable y se usó tal cual.
 
@@ -68,7 +70,7 @@ Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWi
 | Durabilidad del martillo | 64 usos (`items/hammer.json`) | |
 | `USE_RANGE_TO_BUILD` (`build.ts`) | 14 | Hasta qué distancia una obra cuenta como "cerca" al usar un ítem |
 | Barra "Carpa lista" | 1200 ticks (`hud.ts`) | |
-| Recetas provisorias | clavadera 1 tronco, tabla 2 tablones, soga 2 hilos o 3 enredaderas, martillo palo+palo+lingote, carpa 6 lanas + 2 palos + 1 soga | `Scoutcamp_BP/recipes` |
+| Recetas provisorias | clavadera 1 tronco, tabla 2 tablones, soga 2 hilos o 3 enredaderas, martillo lingote + 2 palos en L (la columna lingote/palo/palo es la pala de hierro), carpa 6 lanas + 2 palos + 1 soga | `Scoutcamp_BP/recipes` |
 | Apilado | tabla 2, clavadera 16, soga 16, clavo 64 | `Scoutcamp_BP/items` |
 | Alturas en píxeles del nivel y=2 | travesaño 0-6, clavadera 6-10, tabla 10-13 | `deck.json` (colisión) y `models/blocks/deck.geo.json` (modelo) |
 
