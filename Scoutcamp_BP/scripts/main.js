@@ -1511,14 +1511,7 @@ var BeamPiece = class extends LogPiece {
 };
 
 // src/pieces/board.ts
-function boardBox(cells, half, topPx) {
-  const first = cells[0];
-  const last = cells[cells.length - 1];
-  if (!first || !last) return void 0;
-  const vMin = first.v + (half === "a" ? 0 : 0.5);
-  return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
-}
-var BoardPiece = class extends DeckPiece {
+var BoardPiece = class _BoardPiece extends DeckPiece {
   constructor(v, half, uMin, uMax, deckY) {
     super(
       `board_v${v}_${half}`,
@@ -1529,6 +1522,14 @@ var BoardPiece = class extends DeckPiece {
     );
     this.v = v;
     this.half = half;
+  }
+  // Outline of a board or of its nails: the half of the row it occupies, between the joists and its top
+  static box(cells, half, topPx) {
+    const first = cells[0];
+    const last = cells[cells.length - 1];
+    if (!first || !last) return void 0;
+    const vMin = first.v + (half === "a" ? 0 : 0.5);
+    return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
   }
   kind = "board";
   consumes = Items.BOARD;
@@ -1543,7 +1544,7 @@ var BoardPiece = class extends DeckPiece {
     return nail && build.isPlaced(nail.id) ? [nail, this] : [this];
   }
   outline() {
-    return boardBox(this.cells, this.half, DeckPx.BOARD_TOP);
+    return _BoardPiece.box(this.cells, this.half, DeckPx.BOARD_TOP);
   }
 };
 
@@ -1665,7 +1666,7 @@ var NailPiece = class extends DeckPiece {
     return 8;
   }
   outline() {
-    return boardBox(this.cells, this.half, DeckPx.NAIL_TOP);
+    return BoardPiece.box(this.cells, this.half, DeckPx.NAIL_TOP);
   }
 };
 

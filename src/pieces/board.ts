@@ -9,16 +9,16 @@ import type { Piece } from "./piece.js";
 
 export type BoardHalf = "a" | "b";
 
-// Outline of a board or its nails: the half of the row it occupies, between the joists and its top
-export function boardBox(cells: readonly LocalCell[], half: BoardHalf, topPx: number): LocalBox | undefined {
-  const first = cells[0];
-  const last = cells[cells.length - 1];
-  if (!first || !last) return undefined;
-  const vMin = first.v + (half === "a" ? 0 : 0.5);
-  return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
-}
-
 export class BoardPiece extends DeckPiece {
+  // Outline of a board or of its nails: the half of the row it occupies, between the joists and its top
+  static box(cells: readonly LocalCell[], half: BoardHalf, topPx: number): LocalBox | undefined {
+    const first = cells[0];
+    const last = cells[cells.length - 1];
+    if (!first || !last) return undefined;
+    const vMin = first.v + (half === "a" ? 0 : 0.5);
+    return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
+  }
+
   readonly kind = "board";
   override readonly consumes = Items.BOARD;
   override readonly returns = Items.BOARD;
@@ -51,6 +51,6 @@ export class BoardPiece extends DeckPiece {
   }
 
   override outline(): LocalBox | undefined {
-    return boardBox(this.cells, this.half, DeckPx.BOARD_TOP);
+    return BoardPiece.box(this.cells, this.half, DeckPx.BOARD_TOP);
   }
 }

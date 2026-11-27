@@ -3,7 +3,7 @@ import { Vec } from "../helpers/safe.js";
 import { Items, Sounds } from "../ids.js";
 import { DeckPx } from "../world/deck_cell.js";
 import type { LocalBox } from "../world/dimensions.js";
-import { boardBox, type BoardHalf } from "./board.js";
+import { BoardPiece, type BoardHalf } from "./board.js";
 import { DeckPiece } from "./deck_piece.js";
 
 export class NailPiece extends DeckPiece {
@@ -36,6 +36,6 @@ export class NailPiece extends DeckPiece {
   }
 
   override outline(): LocalBox | undefined {
-    return boardBox(this.cells, this.half, DeckPx.NAIL_TOP);
+    return BoardPiece.box(this.cells, this.half, DeckPx.NAIL_TOP);
   }
 }
