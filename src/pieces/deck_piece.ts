@@ -1,4 +1,4 @@
-// A piece that lives (at least partly) in the platform layer and contributes states to scoutcamp:deck cells
+// A piece that lives in the platform layer and contributes states to scoutcamp:deck cells
 import type { Build } from "../build.js";
 import { DeckCell, type DeckContribution } from "../world/deck_cell.js";
 import type { LocalCell } from "../world/dimensions.js";
@@ -15,28 +15,21 @@ export abstract class DeckPiece extends Piece {
     super(id, step, cells, center);
   }
 
-  protected deckCell(r: CellRead, build: Build): DeckCell | undefined {
-    return DeckCell.fromBlock(r.block, build.data.facing);
-  }
-
+  // Sharing a deck block is fine unless this piece is already in it
   protected override cellIsFree(r: CellRead, build: Build): boolean {
-    const cell = this.deckCell(r, build);
-    if (cell) return !cell.has(this.deck); // sharing a deck block is fine unless this piece is already in it
-    return Piece.isFree(r.block);
+    const cell = DeckCell.fromBlock(r.block, build.data.facing);
+    return cell ? !cell.has(this.deck) : Piece.isFree(r.block);
   }
 
   protected writeCell(r: CellRead, build: Build): boolean {
-    const cell = this.deckCell(r, build) ?? DeckCell.empty(build.data.facing);
-    return cell.add(this.deck).applyTo(r.block);
+    return (DeckCell.fromBlock(r.block, build.data.facing) ?? DeckCell.empty(build.data.facing)).add(this.deck).applyTo(r.block);
   }
 
   protected eraseCell(r: CellRead, build: Build): void {
-    const cell = this.deckCell(r, build);
-    if (cell) cell.remove(this.deck).applyTo(r.block);
+    DeckCell.fromBlock(r.block, build.data.facing)?.remove(this.deck).applyTo(r.block);
   }
 
   protected cellIsIntact(r: CellRead, build: Build): boolean {
-    const cell = this.deckCell(r, build);
-    return cell !== undefined && cell.has(this.deck);
+    return DeckCell.fromBlock(r.block, build.data.facing)?.has(this.deck) === true;
   }
 }

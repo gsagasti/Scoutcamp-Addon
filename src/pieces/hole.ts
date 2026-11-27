@@ -11,17 +11,16 @@ export class HolePiece extends Piece {
     super(`hole_${index}`, 2, [{ u: corner.u, v: corner.v, y: -1 }], { u: corner.u + 0.5, v: corner.v + 0.5, y: -0.5 });
   }
 
+  // Debug skip: the ground block goes away whatever it is
   public override force(build: Build): boolean {
-    return this.write(build); // the ground block goes away whatever it is
+    return this.write(build);
   }
 
   protected writeCell(r: CellRead): boolean {
     return Piece.setAir(r.block);
   }
 
-  protected eraseCell(): void {
-    // a hole is not filled back in
-  }
+  protected eraseCell(): void {} // a hole is not filled back in
 
   protected cellIsIntact(r: CellRead): boolean {
     return r.block.isAir || r.block.typeId === Blocks.POST;

@@ -1,5 +1,5 @@
-// Small inventory operations on a player, all defensive
-import type { Container, Player } from "@minecraft/server";
+// Inventory operations on a player, all defensive
+import type { Player } from "@minecraft/server";
 import { Items, Sounds } from "../ids.js";
 import { Safe } from "./safe.js";
 import { Sound } from "./sound.js";
@@ -7,10 +7,7 @@ import { Sound } from "./sound.js";
 export class Inventory {
   public static count(player: Player, itemId: string): number {
     const container = Safe.inventory(player);
-    return container ? Inventory.countIn(container, itemId) : 0;
-  }
-
-  public static countIn(container: Container, itemId: string): number {
+    if (!container) return 0;
     let n = 0;
     for (let i = 0; i < container.size; i++) {
       try {
@@ -26,7 +23,7 @@ export class Inventory {
   // Takes `amount` of an item from anywhere in the inventory; false (and nothing taken) when there is not enough
   public static remove(player: Player, itemId: string, amount: number): boolean {
     const container = Safe.inventory(player);
-    if (!container || Inventory.countIn(container, itemId) < amount) return false;
+    if (!container || Inventory.count(player, itemId) < amount) return false;
     let left = amount;
     for (let i = 0; i < container.size && left > 0; i++) {
       try {
@@ -50,11 +47,9 @@ export class Inventory {
   public static consumeHeld(player: Player, itemId: string): boolean {
     const held = Safe.mainhand(player);
     if (!held || held.typeId !== itemId) return false;
-    if (held.amount > 1) {
-      held.amount -= 1;
-      return Safe.setMainhand(player, held);
-    }
-    return Safe.setMainhand(player, undefined);
+    if (held.amount <= 1) return Safe.setMainhand(player, undefined);
+    held.amount -= 1;
+    return Safe.setMainhand(player, held);
   }
 
   // One use of the hammer in hand; it breaks when its durability runs out

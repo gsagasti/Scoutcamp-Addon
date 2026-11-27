@@ -18,7 +18,7 @@ Sin experimentos: el addon tiene que funcionar en un mundo nuevo con todos los t
 - `Scoutcamp_BP`: behavior pack. Bloques, ítems, entidades, recetas y el script compilado `scripts/main.js` (generado, no se edita a mano).
 - `Scoutcamp_RP`: resource pack. Modelos, texturas, partículas, textos (`en_US`, `es_ES`, `es_MX`).
 - `src/`: código TypeScript, orientado a objetos. La guía completa, archivo por archivo, está en `docs/guia-codigo.md`.
-  - `main.ts` (`ScoutcampAddon`, arranque), `build.ts` (`Build`, una obra), `store.ts` (`Store`, las obras guardadas), `config.ts` y `ids.ts` (datos).
+  - `main.ts` (`ScoutcampAddon`, arranque), `build.ts` (`Build`, una obra), `store.ts` (`Store`, las obras guardadas), `ids.ts` (identificadores compartidos con los packs).
   - `world/`: coordenadas locales, `Frame` (local ↔ mundo) y `DeckCell` (el bloque de plataforma).
   - `pieces/`: una clase por tipo de pieza (`StakePiece`, `HolePiece`, `PostPiece`, `BeamPiece`, `LashPiece`, `JoistPiece`, `LadderPiece`, `BoardPiece`, `NailPiece`, `TentPiece`), con las bases `Piece`, `DeckPiece`, `LogPiece`.
   - `layouts/`: las construcciones. `SmallTentLayout` es la carpa chica; una construcción nueva es otro archivo acá.
@@ -131,7 +131,7 @@ Estructura
 Escalera
 - [ ] La escalera vanilla se puede apoyar contra la base y no se cae.
 - [ ] Se sube hasta la plataforma por ella.
-- [ ] Si falla, poner `LADDER_PLAN_B: true` en `src/config.ts`, recompilar y anotar el resultado.
+- [ ] Si falla, poner `LADDER_PLAN_B = true` en `src/systems/builder.ts`, recompilar y anotar el resultado.
 
 Carpa y dormir
 - [ ] La carpa aparece bien ubicada y se puede entrar.

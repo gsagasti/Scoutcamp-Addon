@@ -4,7 +4,7 @@ import { ItemStack as ItemStack4, system as system7, world as world8 } from "@mi
 // src/helpers/safe.ts
 import { world, system, EquipmentSlot, ItemStack } from "@minecraft/server";
 var Safe = class _Safe {
-  // Runs fn and logs instead of throwing. Used around every event handler and interval body.
+  // Runs fn and logs instead of throwing. Wraps every event handler and interval body.
   static guarded(label, fn) {
     try {
       fn();
@@ -12,7 +12,7 @@ var Safe = class _Safe {
       console.warn(`[scoutcamp] ${label}: ${String(e)}`);
     }
   }
-  // Defers a world change out of a before-event (read-only) context
+  // Defers a world change out of a read-only "before" event
   static defer(label, fn) {
     system.run(() => _Safe.guarded(label, fn));
   }
@@ -25,8 +25,7 @@ var Safe = class _Safe {
   }
   static inHeightRange(dimension, y) {
     try {
-      const r = dimension.heightRange;
-      return y >= r.min && y < r.max;
+      return y >= dimension.heightRange.min && y < dimension.heightRange.max;
     } catch {
       return false;
     }
@@ -41,13 +40,12 @@ var Safe = class _Safe {
       return void 0;
     }
   }
-  // A player by id, only while they are still in the world
   static player(id) {
     try {
-      for (const p of world.getAllPlayers()) if (p.id === id && p.isValid) return p;
+      return world.getAllPlayers().find((p) => p.id === id && p.isValid);
     } catch {
+      return void 0;
     }
-    return void 0;
   }
   static entity(id) {
     try {
@@ -79,7 +77,6 @@ var Safe = class _Safe {
       return false;
     }
   }
-  // Drops an item stack into the world
   static spawnItem(dimension, itemId, amount, at) {
     try {
       dimension.spawnItem(new ItemStack(itemId, amount), at);
@@ -112,7 +109,6 @@ var Safe = class _Safe {
       return false;
     }
   }
-  // Shape checks for data parsed from JSON
   static isRecord(v) {
     return typeof v === "object" && v !== null && !Array.isArray(v);
   }
@@ -323,79 +319,58 @@ var Sound = class {
 // src/systems/hud.ts
 import { system as system2, world as world2 } from "@minecraft/server";
 
-// src/config.ts
-var Config = {
-  // Aiming
-  USE_RAY_MAX_DISTANCE: 6,
-  // how far the aim point is searched when using an item
-  PICK_MAX_DISTANCE: 3,
-  // a pending piece must be within this distance of the aim ray
-  PREVIEW_RAY_MAX_DISTANCE: 8,
-  // Intervals
-  PREVIEW_INTERVAL_TICKS: 4,
-  HUD_INTERVAL_TICKS: 10,
-  MARKS_INTERVAL_TICKS: 10,
-  CARRY_INTERVAL_TICKS: 4,
-  AUDIT_INTERVAL_TICKS: 40,
-  // Ranges
-  HUD_RANGE: 16,
-  // action bar shows the nearest unfinished build within this distance
-  MARKS_RANGE: 24,
-  // pending pieces are outlined for players within this distance
-  OUTLINE_STEP: 0.5,
-  // distance between particles along an outline edge
-  // Materials
-  NAILS_PER_BOARD: 3,
-  HAMMER_USES: 64,
-  MAX_UNFINISHED_BUILDS_PER_PLAYER: 1,
-  // Carry
-  CARRY_SLOWNESS_AMPLIFIER: 0,
-  // Plan B for the ladder (section 11 of the spec): when true, using a vanilla ladder item near a marked
-  // ladder cell makes the script place the ladder block itself, facing the post.
-  LADDER_PLAN_B: false,
-  // Fall safety: the floor must stay at or below this height above ground (spec: < 3 blocks)
-  MAX_FLOOR_HEIGHT: 3
+// src/helpers/vec.ts
+var Vec = class {
+  static floor(v) {
+    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
+  }
+  static key(dimensionId, p) {
+    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
+  }
+  static distance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  }
+  // Integers from a to b, both included
+  static range(a, b) {
+    return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  }
+  static boxesOverlap(a, b) {
+    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
+  }
 };
 
 // src/systems/hud.ts
 var Hud = class _Hud {
-  static DONE_BAR_TICKS = 1200;
-  static MAX_PARTICLES_PER_BOX = 160;
+  static NEAR_RANGE = 16;
+  // a player this close to a build sees its bar and step titles
+  static MARKS_RANGE = 24;
+  // and this close, the particle marks
   completedAt = /* @__PURE__ */ new Map();
   start() {
-    system2.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
-    system2.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
+    system2.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), 10);
+    system2.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), 10);
   }
-  // ---- feedback ----
-  denied(player) {
-    Sound.to(player, Sounds.DENIED);
-  }
-  // Action bar text for a build's progress
   barFor(build, progress) {
-    const last = build.layout.stepCount;
-    if (progress.step > last) return Text.t(Keys.BAR_DONE);
-    if (progress.step === 1 || progress.step === last) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
+    if (progress.step > build.layout.stepCount) return Text.t(Keys.BAR_DONE);
+    if (progress.step === 1 || progress.step === build.layout.stepCount) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
     return Text.t(Keys.BAR_STEP(build.layout.id, progress.step), String(progress.done));
   }
-  // Called after any change of a build: step completed → sound + title for everyone near; otherwise a short
-  // progress line for the player who acted
+  // Step completed → sound + title for everyone near; otherwise a short progress line for the player who acted
   announceChange(build, before, actor) {
     const after = build.progress();
-    const last = build.layout.stepCount;
     const stepName = (step) => Text.t(Keys.STEP_NAME(build.layout.id, step));
-    if (after.step > before.step && after.step <= last) {
+    if (after.step > before.step && after.step <= build.layout.stepCount) {
       const dim = build.dimension();
       if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
-      for (const p of this.playersNear(build, Config.HUD_RANGE)) {
+      for (const p of this.playersNear(build, _Hud.NEAR_RANGE))
         Text.title(p, Text.t(Keys.TITLE_STEP_DONE, stepName(before.step)), Text.t(Keys.TITLE_NEXT, stepName(after.step)));
-      }
-    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= last) {
-      Text.send(actor, Text.t(Keys.MSG_PROGRESS, stepName(after.step), Text.counter(after.done, after.total)));
+    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= build.layout.stepCount) {
+      Text.send(actor, Text.t(Keys.MSG_PROGRESS, stepName(after.step), `${after.done}/${after.total}`));
     }
   }
   // The tent went up: fanfare, particles, final title
   announceFinished(build, actor) {
-    this.completedAt.set(build.id, system2.currentTick);
+    this.completedAt.set(build.data.id, system2.currentTick);
     const dim = build.dimension();
     const c = build.frame.platformCenter(build.layout.dims.floorHeight + 1);
     if (dim) {
@@ -408,80 +383,56 @@ var Hud = class _Hud {
         }
       }
     }
-    for (const p of this.playersNear(build, Config.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
+    for (const p of this.playersNear(build, _Hud.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
     if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
   }
   playersNear(build, range) {
-    const out = [];
-    const c = build.frame.platformCenter(1);
     try {
-      for (const p of world2.getAllPlayers()) {
-        if (!p.isValid || p.dimension.id !== build.dimensionId) continue;
-        const l = p.location;
-        if (Math.hypot(l.x - c.x, l.y - c.y, l.z - c.z) <= range) out.push(p);
-      }
+      const c = build.frame.platformCenter(1);
+      return world2.getAllPlayers().filter((p) => p.isValid && p.dimension.id === build.data.dimension && Math.hypot(p.location.x - c.x, p.location.y - c.y, p.location.z - c.z) <= range);
+    } catch {
+      return [];
+    }
+  }
+  // Outline of a box drawn with particles only this player sees, at most ~160 particles per box
+  drawBox(player, { min, max }, particle) {
+    const axis = (a, b) => {
+      const n = Math.max(1, Math.round((b - a) / 0.5));
+      return Vec.range(0, n).map((i) => a + (b - a) * i / n);
+    };
+    const points = [];
+    for (const x of axis(min.x, max.x)) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
+    for (const y of axis(min.y, max.y)) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
+    for (const z of axis(min.z, max.z)) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
+    const stride = Math.max(1, Math.ceil(points.length / 160));
+    try {
+      for (let i = 0; i < points.length; i += stride) player.spawnParticle(particle, points[i] ?? min);
     } catch {
     }
-    return out;
   }
-  // ---- particles ----
-  // Outline of an axis-aligned box drawn with particles only this player sees
-  drawBox(player, box, particle) {
-    const { min, max } = box;
-    const step = Config.OUTLINE_STEP;
-    const xs = this.axisPoints(min.x, max.x, step);
-    const ys = this.axisPoints(min.y, max.y, step);
-    const zs = this.axisPoints(min.z, max.z, step);
-    const points = [];
-    for (const x of xs) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
-    for (const y of ys) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
-    for (const z of zs) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
-    const stride = Math.max(1, Math.ceil(points.length / _Hud.MAX_PARTICLES_PER_BOX));
-    for (let i = 0; i < points.length; i += stride) {
-      const p = points[i];
-      if (!p) continue;
-      try {
-        player.spawnParticle(particle, p);
-      } catch {
-        return;
-      }
-    }
-  }
-  axisPoints(a, b, step) {
-    const out = [];
-    const n = Math.max(1, Math.round((b - a) / step));
-    for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n);
-    return out;
-  }
-  // ---- intervals ----
   updateBars() {
     for (const player of world2.getAllPlayers()) {
-      if (!player.isValid) continue;
-      if (Safe.mainhand(player)?.typeId === Items.PLAN) continue;
-      const build = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, true);
+      if (!player.isValid || Safe.mainhand(player)?.typeId === Items.PLAN) continue;
+      const build = store.nearest(player.dimension.id, player.location, _Hud.NEAR_RANGE, true);
       if (build) {
         Text.actionBar(player, this.barFor(build, build.progress()));
         continue;
       }
-      const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
-      if (done && done.data.complete) {
-        const when = this.completedAt.get(done.id);
-        if (when !== void 0 && system2.currentTick - when < _Hud.DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
-      }
+      const done = store.nearest(player.dimension.id, player.location, _Hud.NEAR_RANGE, false);
+      const when = done && this.completedAt.get(done.data.id);
+      if (when !== void 0 && system2.currentTick - when < 1200) Text.actionBar(player, Text.t(Keys.BAR_DONE));
     }
   }
   drawMarks() {
     for (const build of store.all()) {
       if (build.data.complete) continue;
-      const players = this.playersNear(build, Config.MARKS_RANGE);
-      if (players.length === 0) continue;
+      const players = this.playersNear(build, _Hud.MARKS_RANGE);
       const progress = build.progress();
-      if (progress.step > build.layout.stepCount) continue;
-      const boxes = [];
-      for (const piece of build.pendingPieces(progress.step)) {
-        const local = piece.outline();
-        if (local) boxes.push(build.frame.worldBox(local));
-      }
+      if (players.length === 0 || progress.step > build.layout.stepCount) continue;
+      const boxes = build.pendingPieces(progress.step).flatMap((p) => {
+        const local = p.outline();
+        return local ? [build.frame.worldBox(local)] : [];
+      });
       if (progress.step === build.layout.stepCount) {
         const { footprint: f, floorHeight } = build.layout.dims;
         boxes.push(build.frame.worldBox({ uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: floorHeight, yMax: floorHeight }));
@@ -499,8 +450,6 @@ var Frame = class _Frame {
     this.facing = facing;
     this.dims = dims;
   }
-  static FACINGS = ["north", "east", "south", "west"];
-  // World x/z of the local v (forward) and u (right) axes for each facing
   static AXES = {
     north: { forward: { x: 0, z: -1 }, right: { x: 1, z: 0 } },
     east: { forward: { x: 1, z: 0 }, right: { x: 0, z: 1 } },
@@ -509,92 +458,61 @@ var Frame = class _Frame {
   };
   // Bedrock yaw: 0 = south (+z), 90 = west (-x), ±180 = north (-z), -90 = east (+x)
   static facingFromYaw(yaw) {
-    let a = yaw % 360;
-    if (a < -180) a += 360;
-    if (a > 180) a -= 360;
+    const a = (yaw % 360 + 540) % 360 - 180;
     if (a >= -45 && a < 45) return "south";
     if (a >= 45 && a < 135) return "west";
     if (a >= -135 && a < -45) return "east";
     return "north";
   }
-  // Yaw (degrees) an entity needs to look along a facing
   static yawOf(f) {
-    switch (f) {
-      case "south":
-        return 0;
-      case "west":
-        return 90;
-      case "north":
-        return 180;
-      case "east":
-        return -90;
-    }
+    return { south: 0, west: 90, north: 180, east: -90 }[f];
   }
   static isFacing(v) {
-    return typeof v === "string" && _Frame.FACINGS.includes(v);
-  }
-  get axes() {
-    return _Frame.AXES[this.facing];
+    return v === "north" || v === "east" || v === "south" || v === "west";
   }
   // Integer world cell for an integer local cell
   cell(c) {
-    const a = this.axes;
+    const a = _Frame.AXES[this.facing];
     const du = c.u - this.dims.stake.u;
     const dv = c.v - this.dims.stake.v;
-    return {
-      x: this.origin.x + du * a.right.x + dv * a.forward.x,
-      y: this.origin.y + c.y,
-      z: this.origin.z + du * a.right.z + dv * a.forward.z
-    };
+    return { x: this.origin.x + du * a.right.x + dv * a.forward.x, y: this.origin.y + c.y, z: this.origin.z + du * a.right.z + dv * a.forward.z };
   }
-  // Fractional world point for a fractional local point. Local cell c spans [c, c+1) and maps to world cell
-  // w = origin + s*(c - stake) spanning [w, w+1); along an axis with sign s = -1 the fraction flips, which is
-  // the same as adding 1 to s*(l - stake).
+  // Fractional world point for a fractional local point. Along an axis that runs negative in the world the
+  // fraction inside the cell flips, which is the same as adding 1.
   point(p) {
-    const a = this.axes;
+    const a = _Frame.AXES[this.facing];
     const du = p.u - this.dims.stake.u;
     const dv = p.v - this.dims.stake.v;
     const sx = a.right.x + a.forward.x;
     const sz = a.right.z + a.forward.z;
-    const fx = a.right.x * du + a.forward.x * dv;
-    const fz = a.right.z * du + a.forward.z * dv;
     return {
-      x: this.origin.x + fx + (sx < 0 ? 1 : 0),
+      x: this.origin.x + a.right.x * du + a.forward.x * dv + (sx < 0 ? 1 : 0),
       y: this.origin.y + p.y,
-      z: this.origin.z + fz + (sz < 0 ? 1 : 0)
+      z: this.origin.z + a.right.z * du + a.forward.z * dv + (sz < 0 ? 1 : 0)
     };
   }
-  // Fractional local coordinates of a world point (inverse of point())
+  // Fractional local coordinates of a world point (inverse of point)
   localOf(w) {
-    const a = this.axes;
+    const a = _Frame.AXES[this.facing];
     const sx = a.right.x + a.forward.x;
     const sz = a.right.z + a.forward.z;
     const lx = sx * (w.x - this.origin.x - (sx < 0 ? 1 : 0));
     const lz = sz * (w.z - this.origin.z - (sz < 0 ? 1 : 0));
-    const du = a.right.x !== 0 ? lx : lz;
-    const dv = a.forward.x !== 0 ? lx : lz;
-    return { u: this.dims.stake.u + du, v: this.dims.stake.v + dv, y: w.y - this.origin.y };
+    return { u: this.dims.stake.u + (a.right.x !== 0 ? lx : lz), v: this.dims.stake.v + (a.forward.x !== 0 ? lx : lz), y: w.y - this.origin.y };
   }
-  // Axis-aligned world box (inclusive integer cells) of the validation volume
+  // World box (inclusive integer cells) of the validation volume
   volumeBox() {
     const v = this.dims.volume;
     const a = this.cell({ u: v.uMin, v: v.vMin, y: v.yMin });
     const b = this.cell({ u: v.uMax, v: v.vMax, y: v.yMax });
-    return {
-      min: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), z: Math.min(a.z, b.z) },
-      max: { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y), z: Math.max(a.z, b.z) }
-    };
+    return { min: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), z: Math.min(a.z, b.z) }, max: { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y), z: Math.max(a.z, b.z) } };
   }
-  // World-space box of a fractional local box (handles axis flips)
+  // World box of a fractional local box
   worldBox(b) {
     const a = this.point({ u: b.uMin, v: b.vMin, y: b.yMin });
     const c = this.point({ u: b.uMax, v: b.vMax, y: b.yMax });
-    return {
-      min: { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), z: Math.min(a.z, c.z) },
-      max: { x: Math.max(a.x, c.x), y: Math.max(a.y, c.y), z: Math.max(a.z, c.z) }
-    };
+    return { min: { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), z: Math.min(a.z, c.z) }, max: { x: Math.max(a.x, c.x), y: Math.max(a.y, c.y), z: Math.max(a.z, c.z) } };
   }
-  // Center of the platform at a given local y
   platformCenter(y) {
     const f = this.dims.footprint;
     return this.point({ u: (f.uMin + f.uMax + 1) / 2, v: (f.vMin + f.vMax + 1) / 2, y });
@@ -611,22 +529,14 @@ var Build = class {
   }
   frame;
   placedSet;
-  get id() {
-    return this.data.id;
-  }
-  get dimensionId() {
-    return this.data.dimension;
-  }
   dimension() {
     return Safe.dimension(this.data.dimension);
   }
-  // ---- state ----
   isPlaced(pieceId) {
     return this.placedSet.has(pieceId);
   }
   setPlaced(pieceId, on) {
-    const had = this.placedSet.has(pieceId);
-    if (on === had) return false;
+    if (on === this.placedSet.has(pieceId)) return false;
     if (on) this.placedSet.add(pieceId);
     else this.placedSet.delete(pieceId);
     this.data.placed = [...this.placedSet];
@@ -634,9 +544,6 @@ var Build = class {
   }
   placedPieces() {
     return this.layout.pieces.filter((p) => this.placedSet.has(p.id));
-  }
-  get isFinished() {
-    return this.progress().step > this.layout.stepCount;
   }
   // The current step is the first one with a pending piece, so removing a piece moves the build back
   progress() {
@@ -647,55 +554,41 @@ var Build = class {
     }
     return { step: this.layout.stepCount + 1, done: 1, total: 1 };
   }
-  currentStep() {
-    return this.progress().step;
-  }
   pendingPieces(step) {
     return this.layout.ofStep(step).filter((p) => !this.placedSet.has(p.id));
   }
-  // The latest placed step, as the disassembly order sees it (nails count with their board)
+  // The latest placed step as the disassembly order sees it (nails count with their board)
   highestEffectiveStep() {
     let step = 0;
     let kind = "stake";
     for (const p of this.placedPieces()) {
-      if (p.effectiveStep > step) {
-        step = p.effectiveStep;
-        kind = p.kind === "nail" ? "board" : p.kind;
-      }
+      if (p.effectiveStep <= step) continue;
+      step = p.effectiveStep;
+      kind = p.kind === "nail" ? "board" : p.kind;
     }
     return { step, kind };
   }
   // Pieces (placed or not) that occupy a world cell
   piecesAt(cell) {
-    const out = [];
-    for (const p of this.layout.pieces) {
-      for (const c of p.cells) {
+    return this.layout.pieces.filter(
+      (p) => p.cells.some((c) => {
         const w = this.frame.cell(c);
-        if (w.x === cell.x && w.y === cell.y && w.z === cell.z) {
-          out.push(p);
-          break;
-        }
-      }
-    }
-    return out;
+        return w.x === cell.x && w.y === cell.y && w.z === cell.z;
+      })
+    );
   }
   toJSON() {
     return JSON.stringify(this.data);
   }
-  // ---- operations ----
   // Writes the piece into the world and records it. Tells the actor when the spot is blocked.
   place(piece, actor) {
     const before = this.progress();
     const result = piece.canPlace(this);
-    if (result !== "ok") {
+    if (result !== "ok" || !piece.write(this)) {
       if (actor) {
-        Text.send(actor, Text.t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
-        hud.denied(actor);
+        if (result !== "ok") Text.send(actor, Text.t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
+        Sound.to(actor, Sounds.DENIED);
       }
-      return false;
-    }
-    if (!piece.write(this)) {
-      if (actor) hud.denied(actor);
       return false;
     }
     this.setPlaced(piece.id, true);
@@ -708,10 +601,7 @@ var Build = class {
   // Removing the stake cancels the whole build.
   remove(piece, actor) {
     const before = this.progress();
-    if (piece === this.layout.stake) {
-      this.cancel(actor);
-      return;
-    }
+    if (piece === this.layout.stake) return this.cancel(actor);
     for (const p of piece.removedWith(this)) {
       p.erase(this);
       this.setPlaced(p.id, false);
@@ -724,34 +614,31 @@ var Build = class {
   }
   // The stake comes out: the plan goes back to the ground and the build is forgotten
   cancel(actor) {
-    const stake = this.layout.stake;
-    stake.erase(this);
+    this.layout.stake.erase(this);
     const dim = this.dimension();
     if (dim) {
-      Safe.spawnItem(dim, Items.PLAN, 1, this.frame.point(stake.center));
-      Sound.at(dim, this.frame.point(stake.center), Sounds.PLACE_WOOD);
+      Safe.spawnItem(dim, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
+      Sound.at(dim, this.frame.point(this.layout.stake.center), Sounds.PLACE_WOOD);
     }
-    store.remove(this.id);
+    store.remove(this.data.id);
     if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
   }
-  // Debug: erase every placed piece from the world and forget the build. Also sweeps any addon block left in
-  // the build's cells and the tent entity, so a build that lost track of its pieces still comes out clean.
+  // Debug: erase every placed piece and forget the build. Also sweeps any addon block left in the build's
+  // cells and the tent entity, so a build that lost track of its pieces still comes out clean.
   destroy() {
     for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
     this.layout.tent.erase(this);
     const dim = this.dimension();
     if (dim) {
-      for (const p of this.layout.pieces) {
-        for (const c of p.cells) {
-          const block = Safe.block(dim, this.frame.cell(c));
-          if (block && block.typeId.startsWith("scoutcamp:")) Safe.guarded("destroy.sweep", () => block.setType("minecraft:air"));
-        }
+      for (const c of this.layout.pieces.flatMap((p) => p.cells)) {
+        const block = Safe.block(dim, this.frame.cell(c));
+        if (block?.typeId.startsWith("scoutcamp:")) Safe.guarded("destroy.sweep", () => block.setType("minecraft:air"));
       }
     }
-    store.remove(this.id);
+    store.remove(this.data.id);
   }
-  // Compares the saved state with the world (spec section 12). Holes and ladders are counted from the world,
-  // other missing pieces are given up as lost. Unreadable cells leave the build untouched.
+  // Compares the saved state with the world. Holes and ladders are counted from the world; other missing
+  // pieces are given up as lost. Unreadable cells leave the build untouched.
   syncWithWorld(actor) {
     const before = this.progress();
     let changed = false;
@@ -762,30 +649,24 @@ var Build = class {
       if (piece.countedFromWorld) {
         if (this.setPlaced(piece.id, intact)) changed = true;
       } else if (!intact && this.isPlaced(piece.id)) {
-        if (piece === this.layout.stake) {
-          if (piece.canPlace(this) === "ok" && piece.write(this)) continue;
-        }
+        if (piece === this.layout.stake && piece.canPlace(this) === "ok" && piece.write(this)) continue;
         if (piece === this.layout.tent) piece.erase(this);
         this.setPlaced(piece.id, false);
         changed = true;
       }
     }
     if (this.placedSet.size === 0 || !this.isPlaced(this.layout.stake.id) && !this.data.complete) {
-      const dim = this.dimension();
-      if (dim) Safe.spawnItem(dim, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
-      store.remove(this.id);
+      const dim2 = this.dimension();
+      if (dim2) Safe.spawnItem(dim2, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
+      store.remove(this.data.id);
       return true;
     }
-    if (changed) {
-      const after = this.progress();
-      if (actor && after.step === before.step && after.done > before.done) {
-        const sample = this.layout.ofStep(after.step)[0];
-        const dim = this.dimension();
-        if (sample && dim) Sound.at(dim, actor.location, sample.sound);
-      }
-      this.afterChange(before, actor);
-    }
-    return changed;
+    if (!changed) return false;
+    const after = this.progress();
+    const dim = this.dimension();
+    if (actor && dim && after.step === before.step && after.done > before.done) Sound.at(dim, actor.location, this.layout.ofStep(after.step)[0]?.sound ?? Sounds.PLACE_WOOD);
+    this.afterChange(before, actor);
+    return true;
   }
   // Debug "skip": every pending piece of the current step goes in, no materials needed
   forceStep(operator) {
@@ -793,44 +674,20 @@ var Build = class {
     if (before.step > this.layout.stepCount) return 0;
     let n = 0;
     for (const piece of this.pendingPieces(before.step)) {
-      if (piece.force(this)) {
-        this.setPlaced(piece.id, true);
-        n++;
-      }
+      if (!piece.force(this)) continue;
+      this.setPlaced(piece.id, true);
+      n++;
     }
     this.afterChange(before, operator);
     return n;
   }
   // Shared epilogue after any change: keep the complete flag honest, persist, tell the players
   afterChange(before, actor) {
-    const complete = this.isFinished;
-    const justFinished = complete && !this.data.complete;
-    this.data.complete = complete;
+    const justFinished = !this.data.complete && this.progress().step > this.layout.stepCount;
+    this.data.complete = this.progress().step > this.layout.stepCount;
     store.save(this);
     if (justFinished) hud.announceFinished(this, actor);
     else hud.announceChange(this, before, actor);
-  }
-};
-
-// src/helpers/vec.ts
-var Vec = class {
-  static floor(v) {
-    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
-  }
-  static key(dimensionId, p) {
-    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
-  }
-  static distance(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  }
-  // Integers from a to b, both included
-  static range(a, b) {
-    const out = [];
-    for (let i = a; i <= b; i++) out.push(i);
-    return out;
-  }
-  static boxesOverlap(a, b) {
-    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
   }
 };
 
@@ -904,21 +761,19 @@ var DeckCell = class _DeckCell {
   // Writes the cell to the world: a deck permutation, or air when nothing is left
   applyTo(block) {
     try {
-      if (this.isEmpty) {
-        block.setType("minecraft:air");
-        return true;
-      }
-      block.setPermutation(
-        BlockPermutation.resolve(Blocks.DECK, {
-          [BlockStates.JOINT]: this.joint,
-          [BlockStates.BEAM]: this.beam,
-          [BlockStates.LASHED]: this.lashed,
-          [BlockStates.JOIST]: this.joist,
-          [BlockStates.PLANKS]: this.planks,
-          [BlockStates.NAILED]: this.nailed,
-          [BlockStates.FACING]: this.facing
-        })
-      );
+      if (this.isEmpty) block.setType("minecraft:air");
+      else
+        block.setPermutation(
+          BlockPermutation.resolve(Blocks.DECK, {
+            [BlockStates.JOINT]: this.joint,
+            [BlockStates.BEAM]: this.beam,
+            [BlockStates.LASHED]: this.lashed,
+            [BlockStates.JOIST]: this.joist,
+            [BlockStates.PLANKS]: this.planks,
+            [BlockStates.NAILED]: this.nailed,
+            [BlockStates.FACING]: this.facing
+          })
+        );
       return true;
     } catch (e) {
       console.warn(`[scoutcamp] deck permutation: ${String(e)}`);
@@ -930,59 +785,10 @@ var DeckCell = class _DeckCell {
 // src/systems/carry.ts
 import { ItemLockMode, ItemStack as ItemStack2, system as system3, world as world3 } from "@minecraft/server";
 var Carry = class _Carry {
-  static SLOWNESS = "slowness";
-  // Renewed every cycle; long enough to bridge a skipped tick, short enough to vanish soon after dropping.
-  static SLOWNESS_TICKS = Config.CARRY_INTERVAL_TICKS * 3 + 10;
-  static HOTBAR_SIZE = 9;
-  // The entity is spawned this far above the feet so it settles onto the floor.
-  static SPAWN_LIFT = 0.5;
-  static isLongLog(item) {
-    return item !== void 0 && item.typeId === Items.LONG_LOG;
-  }
-  static isCarriedForm(item) {
-    return _Carry.isLongLog(item) && item.lockMode === ItemLockMode.slot;
-  }
-  static makeCarriedLog() {
-    const item = new ItemStack2(Items.LONG_LOG, 1);
-    item.lockMode = ItemLockMode.slot;
-    item.keepOnDeath = true;
-    return item;
-  }
-  static isHotbarSlot(v) {
-    return Safe.isInt(v) && v >= 0 && v < _Carry.HOTBAR_SIZE;
-  }
-  static safeGetItem(inv, slot) {
-    try {
-      return inv.getItem(slot);
-    } catch {
-      return void 0;
-    }
-  }
-  static safeSetItem(inv, slot, item) {
-    try {
-      inv.setItem(slot, item);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  static safeSelectedSlot(player) {
-    try {
-      const s = player.selectedSlotIndex;
-      return _Carry.isHotbarSlot(s) ? s : void 0;
-    } catch {
-      return void 0;
-    }
-  }
-  static safeYaw(player) {
-    try {
-      return player.getRotation().y;
-    } catch {
-      return void 0;
-    }
-  }
-  // player id → hotbar slot holding the carried log (mirrored in Props.PLAYER_CARRY_SLOT)
+  static TICK = 4;
+  // how often the hotbar is checked
   slots = /* @__PURE__ */ new Map();
+  // player id → hotbar slot holding the carried log (mirrored in Props.PLAYER_CARRY_SLOT)
   started = false;
   start() {
     if (this.started) return;
@@ -996,97 +802,107 @@ var Carry = class _Carry {
         Safe.defer("carry.pickUp", () => this.pickUp(playerId, entityId));
       });
     });
-    world3.afterEvents.entityDie.subscribe(
-      (ev) => {
-        Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id));
-      },
-      { entityTypes: ["minecraft:player"] }
-    );
-    world3.afterEvents.playerSpawn.subscribe((ev) => {
-      if (!ev.initialSpawn) return;
-      Safe.guarded("carry.spawn", () => this.revalidate(ev.player));
-    });
-    world3.afterEvents.playerLeave.subscribe((ev) => {
-      this.slots.delete(ev.playerId);
-    });
-    system3.runInterval(() => Safe.guarded("carry.tick", () => this.tick()), Config.CARRY_INTERVAL_TICKS);
-    Safe.guarded("carry.start", () => {
-      for (const p of world3.getAllPlayers()) this.revalidate(p);
-    });
+    world3.afterEvents.entityDie.subscribe((ev) => Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id)), { entityTypes: ["minecraft:player"] });
+    world3.afterEvents.playerSpawn.subscribe((ev) => ev.initialSpawn && Safe.guarded("carry.spawn", () => this.revalidate(ev.player)));
+    world3.afterEvents.playerLeave.subscribe((ev) => this.slots.delete(ev.playerId));
+    system3.runInterval(() => Safe.guarded("carry.tick", () => world3.getAllPlayers().forEach((p) => Safe.guarded("carry.player", () => this.tickPlayer(p)))), _Carry.TICK);
+    Safe.guarded("carry.start", () => world3.getAllPlayers().forEach((p) => this.revalidate(p)));
   }
-  // True only when the selected slot really holds the locked log (the map alone is not trusted).
+  // True only when the selected slot really holds the locked log (the map alone is not trusted)
   isCarrying(player) {
     const slot = this.carrySlotOf(player);
-    if (slot === void 0) return false;
-    if (_Carry.safeSelectedSlot(player) !== slot) return false;
     const inv = Safe.inventory(player);
-    return inv !== void 0 && _Carry.isCarriedForm(_Carry.safeGetItem(inv, slot));
+    return slot !== void 0 && inv !== void 0 && _Carry.selectedSlot(player) === slot && _Carry.isCarriedForm(_Carry.item(inv, slot));
   }
-  // Removes the carried log from the hand once it has been placed in the build.
+  // Removes the carried log from the hand once it has been placed in the build
   consumeCarriedLog(player) {
-    if (!this.isCarrying(player)) return false;
     const slot = this.carrySlotOf(player);
     const inv = Safe.inventory(player);
-    if (slot === void 0 || !inv) return false;
-    if (!_Carry.safeSetItem(inv, slot, void 0)) return false;
+    if (!this.isCarrying(player) || slot === void 0 || !inv || !_Carry.setItem(inv, slot, void 0)) return false;
     this.clearCarry(player);
     return true;
   }
-  // Puts a locked log into the selected slot when it is empty and the player carries nothing.
+  // Puts a locked log into the selected slot when it is empty and the player carries nothing
   giveCarriedLog(player) {
     const inv = Safe.inventory(player);
-    const selected = _Carry.safeSelectedSlot(player);
-    if (!inv || selected === void 0) return false;
-    if (this.liveCarrySlot(player, inv) !== void 0) return false;
-    if (_Carry.safeGetItem(inv, selected) !== void 0) return false;
+    const selected = _Carry.selectedSlot(player);
+    if (!inv || selected === void 0 || this.liveCarrySlot(player, inv) !== void 0 || _Carry.item(inv, selected) !== void 0) return false;
     return this.placeCarriedLog(player, inv, selected);
   }
-  // Spawns a ground log lying at `location` (feet position). False when the position cannot be read or
-  // the spawn fails; the caller must then keep the item form.
+  // Spawns a ground log lying at `location` (feet position). False when the position cannot be read or the
+  // spawn fails; the caller must then keep the item form.
   spawnGroundLog(dimension, location, yaw) {
     if (!Safe.block(dimension, location)) return false;
     try {
-      const entity = dimension.spawnEntity(Entities.GROUND_LOG, {
-        x: location.x,
-        y: location.y + _Carry.SPAWN_LIFT,
-        z: location.z
-      });
+      const entity = dimension.spawnEntity(Entities.GROUND_LOG, { x: location.x, y: location.y + 0.5, z: location.z });
       if (!entity.isValid) return false;
-      if (yaw !== void 0) {
-        try {
-          entity.setRotation({ x: 0, y: yaw });
-        } catch {
-        }
-      }
+      if (yaw !== void 0) entity.setRotation({ x: 0, y: yaw });
       return true;
     } catch (e) {
       console.warn(`[scoutcamp] spawnGroundLog: ${String(e)}`);
       return false;
     }
   }
-  // ---- state -------------------------------------------------------------------------------------
-  carrySlotOf(player) {
-    const inMap = this.slots.get(player.id);
-    if (inMap !== void 0) return inMap;
-    const persisted = this.persistedSlot(player);
-    if (persisted !== void 0) this.slots.set(player.id, persisted);
-    return persisted;
+  // ---- helpers around the API ----
+  static isLongLog(item) {
+    return item !== void 0 && item.typeId === Items.LONG_LOG;
   }
-  // The carry slot, but only while it still holds a long log; a stale record is forgotten on the spot.
-  liveCarrySlot(player, inv) {
-    const slot = this.carrySlotOf(player);
-    if (slot === void 0) return void 0;
-    if (_Carry.isLongLog(_Carry.safeGetItem(inv, slot))) return slot;
-    this.clearCarry(player);
-    return void 0;
+  static isCarriedForm(item) {
+    return _Carry.isLongLog(item) && item.lockMode === ItemLockMode.slot;
   }
-  persistedSlot(player) {
+  static makeCarriedLog() {
+    const item = new ItemStack2(Items.LONG_LOG, 1);
+    item.lockMode = ItemLockMode.slot;
+    item.keepOnDeath = true;
+    return item;
+  }
+  static item(inv, slot) {
     try {
-      const v = player.getDynamicProperty(Props.PLAYER_CARRY_SLOT);
-      return _Carry.isHotbarSlot(v) ? v : void 0;
+      return inv.getItem(slot);
     } catch {
       return void 0;
     }
+  }
+  static setItem(inv, slot, item) {
+    try {
+      inv.setItem(slot, item);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  static selectedSlot(player) {
+    try {
+      return Safe.isInt(player.selectedSlotIndex) && player.selectedSlotIndex >= 0 && player.selectedSlotIndex < 9 ? player.selectedSlotIndex : void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  static yaw(player) {
+    try {
+      return player.getRotation().y;
+    } catch {
+      return void 0;
+    }
+  }
+  // ---- state ----
+  carrySlotOf(player) {
+    const inMap = this.slots.get(player.id);
+    if (inMap !== void 0) return inMap;
+    try {
+      const v = player.getDynamicProperty(Props.PLAYER_CARRY_SLOT);
+      if (Safe.isInt(v) && v >= 0 && v < 9) this.slots.set(player.id, v);
+      return this.slots.get(player.id);
+    } catch {
+      return void 0;
+    }
+  }
+  // The carry slot, but only while it still holds a long log; a stale record is forgotten on the spot
+  liveCarrySlot(player, inv) {
+    const slot = this.carrySlotOf(player);
+    if (slot !== void 0 && _Carry.isLongLog(_Carry.item(inv, slot))) return slot;
+    if (slot !== void 0) this.clearCarry(player);
+    return void 0;
   }
   setCarry(player, slot) {
     this.slots.set(player.id, slot);
@@ -1101,211 +917,145 @@ var Carry = class _Carry {
     this.slots.delete(player.id);
     try {
       player.setDynamicProperty(Props.PLAYER_CARRY_SLOT, void 0);
-    } catch {
-    }
-    try {
-      player.removeEffect(_Carry.SLOWNESS);
+      player.removeEffect("slowness");
     } catch {
     }
   }
   applyWeight(player) {
     try {
-      player.addEffect(_Carry.SLOWNESS, _Carry.SLOWNESS_TICKS, {
-        amplifier: Config.CARRY_SLOWNESS_AMPLIFIER,
-        showParticles: false
-      });
+      player.addEffect("slowness", _Carry.TICK * 3 + 10, { amplifier: 0, showParticles: false });
     } catch {
     }
   }
   // Writes a fresh locked log into `slot` and records the carry. Verifies the write before trusting it.
   placeCarriedLog(player, inv, slot) {
-    if (!_Carry.safeSetItem(inv, slot, _Carry.makeCarriedLog())) return false;
-    if (!_Carry.isCarriedForm(_Carry.safeGetItem(inv, slot))) return false;
+    if (!_Carry.setItem(inv, slot, _Carry.makeCarriedLog()) || !_Carry.isCarriedForm(_Carry.item(inv, slot))) return false;
     this.setCarry(player, slot);
     return true;
   }
-  // Spawns a ground log at the player's feet, facing the player's yaw.
   dropAtFeet(player) {
     try {
-      return this.spawnGroundLog(player.dimension, player.location, _Carry.safeYaw(player));
+      return this.spawnGroundLog(player.dimension, player.location, _Carry.yaw(player));
     } catch {
       return false;
     }
   }
-  // ---- pick up -----------------------------------------------------------------------------------
+  // ---- pick up / death / reconnect ----
   pickUp(playerId, entityId) {
     const entity = Safe.entity(entityId);
-    if (!entity || entity.typeId !== Entities.GROUND_LOG) return;
     const player = Safe.player(playerId);
-    if (!player) return;
+    if (!entity || entity.typeId !== Entities.GROUND_LOG || !player) return;
     const inv = Safe.inventory(player);
-    const selected = _Carry.safeSelectedSlot(player);
+    const selected = _Carry.selectedSlot(player);
     if (!inv || selected === void 0) return;
-    if (this.liveCarrySlot(player, inv) !== void 0) {
-      Text.send(player, Text.t(Keys.MSG_ALREADY_CARRYING));
-      Sound.to(player, Sounds.DENIED);
-      return;
-    }
-    if (_Carry.safeGetItem(inv, selected) !== void 0) {
-      Text.send(player, Text.t(Keys.MSG_HAND_BUSY));
-      Sound.to(player, Sounds.DENIED);
-      return;
+    if (this.liveCarrySlot(player, inv) !== void 0 || _Carry.item(inv, selected) !== void 0) {
+      Text.send(player, Text.t(this.liveCarrySlot(player, inv) !== void 0 ? Keys.MSG_ALREADY_CARRYING : Keys.MSG_HAND_BUSY));
+      return Sound.to(player, Sounds.DENIED);
     }
     if (!this.placeCarriedLog(player, inv, selected)) return;
     try {
       entity.remove();
     } catch (e) {
       console.warn(`[scoutcamp] ground log remove: ${String(e)}`);
-      _Carry.safeSetItem(inv, selected, void 0);
-      this.clearCarry(player);
-      return;
+      _Carry.setItem(inv, selected, void 0);
+      return this.clearCarry(player);
     }
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
   }
-  // ---- death / reconnect -------------------------------------------------------------------------
+  // The item has keepOnDeath, so it is still in the slot: spawn the ground form at the death spot, then clear
   onDeath(playerId) {
     const player = Safe.player(playerId);
-    if (!player) return;
-    const slot = this.carrySlotOf(player);
-    if (slot === void 0) return;
-    const inv = Safe.inventory(player);
-    if (!inv) return;
-    const item = _Carry.safeGetItem(inv, slot);
-    if (!_Carry.isLongLog(item)) {
-      this.clearCarry(player);
-      return;
-    }
-    let spawned = false;
-    try {
-      spawned = this.spawnGroundLog(player.dimension, player.location, _Carry.safeYaw(player));
-    } catch {
-      spawned = false;
-    }
-    if (!spawned) return;
-    _Carry.safeSetItem(inv, slot, void 0);
+    const slot = player && this.carrySlotOf(player);
+    const inv = player && Safe.inventory(player);
+    if (!player || slot === void 0 || !inv) return;
+    if (!_Carry.isLongLog(_Carry.item(inv, slot))) return this.clearCarry(player);
+    if (!this.dropAtFeet(player)) return;
+    _Carry.setItem(inv, slot, void 0);
     this.clearCarry(player);
   }
-  // Re-checks a persisted carry (reconnect, /reload): keep it, drop it to the ground, or forget it.
+  // Re-checks a persisted carry (reconnect, /reload): keep it, drop it to the ground, or forget it
   revalidate(player) {
-    if (!player.isValid) return;
-    const slot = this.carrySlotOf(player);
-    if (slot === void 0) return;
-    const inv = Safe.inventory(player);
+    const slot = player.isValid ? this.carrySlotOf(player) : void 0;
+    const inv = slot !== void 0 ? Safe.inventory(player) : void 0;
+    if (slot === void 0 || !inv) return;
+    const item = _Carry.item(inv, slot);
+    if (!_Carry.isLongLog(item)) return this.clearCarry(player);
+    if (_Carry.selectedSlot(player) !== slot) return this.dropCarried(player, inv, slot);
+    this.normalizeCarried(player, inv, slot, item);
+    this.applyWeight(player);
+  }
+  // ---- interval ----
+  tickPlayer(player) {
+    const inv = player.isValid ? Safe.inventory(player) : void 0;
     if (!inv) return;
-    const item = _Carry.safeGetItem(inv, slot);
-    if (!_Carry.isLongLog(item)) {
-      this.clearCarry(player);
-      return;
-    }
-    if (_Carry.safeSelectedSlot(player) === slot) {
-      this.normalizeCarried(player, inv, slot, item);
-      this.applyWeight(player);
-      return;
-    }
-    this.dropCarried(player, inv, slot);
+    this.tickCarried(player, inv);
+    this.tickStrays(player, inv);
   }
-  // ---- interval ----------------------------------------------------------------------------------
-  tick() {
-    let players;
-    try {
-      players = world3.getAllPlayers();
-    } catch {
-      return;
-    }
-    for (const player of players) {
-      Safe.guarded("carry.player", () => {
-        if (!player.isValid) return;
-        const inv = Safe.inventory(player);
-        if (!inv) return;
-        this.tickCarried(player, inv);
-        this.tickStrays(player, inv);
-      });
-    }
-  }
-  // Drops the carried log when the hotbar selection changed; otherwise keeps it normalized and heavy.
+  // Drops the carried log when the hotbar selection changed; otherwise keeps it normalized and heavy
   tickCarried(player, inv) {
     const slot = this.carrySlotOf(player);
     if (slot === void 0) return;
-    const item = _Carry.safeGetItem(inv, slot);
-    if (!_Carry.isLongLog(item)) {
-      this.clearCarry(player);
-      return;
-    }
-    const selected = _Carry.safeSelectedSlot(player);
+    const item = _Carry.item(inv, slot);
+    if (!_Carry.isLongLog(item)) return this.clearCarry(player);
+    const selected = _Carry.selectedSlot(player);
     if (selected === void 0) return;
-    if (selected !== slot) {
-      this.dropCarried(player, inv, slot);
-      return;
-    }
+    if (selected !== slot) return this.dropCarried(player, inv, slot);
     this.normalizeCarried(player, inv, slot, item);
     this.applyWeight(player);
   }
   // Long logs outside the carried slot, or not locked, come from crafting or commands: the first one is
-  // taken in hand if possible, every other one goes to the ground.
+  // taken in hand if possible, every other one goes to the ground
   tickStrays(player, inv) {
-    let size;
-    try {
-      size = inv.size;
-    } catch {
-      return;
-    }
-    for (let i = 0; i < size; i++) {
-      const item = _Carry.safeGetItem(inv, i);
+    for (let i = 0; i < inv.size; i++) {
+      const item = _Carry.item(inv, i);
       if (!_Carry.isLongLog(item)) continue;
       const carrySlot = this.carrySlotOf(player);
       if (i === carrySlot && _Carry.isCarriedForm(item)) continue;
-      if (carrySlot === void 0) {
-        const selected = _Carry.safeSelectedSlot(player);
-        if (selected === i) {
-          this.setCarry(player, i);
-          this.normalizeCarried(player, inv, i, item);
-          Sound.to(player, Sounds.LOG_HANDLE);
-          Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
+      const selected = _Carry.selectedSlot(player);
+      if (carrySlot === void 0 && selected === i) {
+        this.setCarry(player, i);
+        this.normalizeCarried(player, inv, i, item);
+        Sound.to(player, Sounds.LOG_HANDLE);
+        Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
+        continue;
+      }
+      if (carrySlot === void 0 && selected !== void 0 && _Carry.item(inv, selected) === void 0) {
+        if (!this.placeCarriedLog(player, inv, selected)) continue;
+        Sound.to(player, Sounds.LOG_HANDLE);
+        Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
+        if (item.amount <= 1) {
+          _Carry.setItem(inv, i, void 0);
           continue;
         }
-        if (selected !== void 0 && _Carry.safeGetItem(inv, selected) === void 0) {
-          if (!this.placeCarriedLog(player, inv, selected)) continue;
-          Sound.to(player, Sounds.LOG_HANDLE);
-          Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
-          if (item.amount <= 1) {
-            _Carry.safeSetItem(inv, i, void 0);
-            continue;
-          }
-          const rest = item.clone();
-          rest.amount = item.amount - 1;
-          if (!_Carry.safeSetItem(inv, i, rest)) continue;
-          this.spillStack(player, inv, i, rest);
-          continue;
-        }
+        const rest = item.clone();
+        rest.amount = item.amount - 1;
+        if (_Carry.setItem(inv, i, rest)) this.spillStack(player, inv, i, rest);
+        continue;
       }
       this.spillStack(player, inv, i, item);
     }
   }
-  // Puts every unit of a stray stack on the ground; whatever cannot be spawned stays in the slot.
+  // Puts every unit of a stray stack on the ground; whatever cannot be spawned stays in the slot
   spillStack(player, inv, slot, item) {
     let remaining = Math.max(1, item.amount);
     while (remaining > 0 && this.dropAtFeet(player)) remaining--;
     if (remaining === item.amount) return;
-    if (remaining === 0) {
-      _Carry.safeSetItem(inv, slot, void 0);
-    } else {
-      const rest = item.clone();
-      rest.amount = remaining;
-      _Carry.safeSetItem(inv, slot, rest);
-    }
+    const rest = item.clone();
+    rest.amount = remaining;
+    _Carry.setItem(inv, slot, remaining === 0 ? void 0 : rest);
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
   }
-  // Ground form first, then the slot is cleared.
+  // Ground form first, then the slot is cleared
   dropCarried(player, inv, slot) {
     if (!this.dropAtFeet(player)) return;
-    _Carry.safeSetItem(inv, slot, void 0);
+    _Carry.setItem(inv, slot, void 0);
     this.clearCarry(player);
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
   }
-  // A carried stack is exactly one locked, death-proof log.
+  // A carried stack is exactly one locked, death-proof log; surplus units go to the ground one by one
   normalizeCarried(player, inv, slot, item) {
     if (!this.slots.has(player.id)) this.setCarry(player, slot);
     let amount = item.amount;
@@ -1315,7 +1065,7 @@ var Carry = class _Carry {
     fixed.amount = amount;
     fixed.lockMode = ItemLockMode.slot;
     fixed.keepOnDeath = true;
-    _Carry.safeSetItem(inv, slot, fixed);
+    _Carry.setItem(inv, slot, fixed);
   }
 };
 var carry = new Carry();
@@ -1330,18 +1080,17 @@ var Piece = class _Piece {
     this.center = center;
   }
   consumes = void 0;
-  // item used up when the piece is placed
+  // item used up when placed
   returns = void 0;
-  // item given back when it is removed
+  // item given back when removed
   countedFromWorld = false;
-  // holes and ladders: the world says whether they are "placed"
+  // holes and ladders: the world says whether they are placed
   sound = Sounds.PLACE_WOOD;
-  // Air, or a plant/snow layer that water would wash away (spec: "aire o planta reemplazable")
+  // Air, or a plant/snow layer that water would wash away
   static isFree(block) {
     try {
       if (block.isAir) return true;
-      if (block.isLiquid) return false;
-      if (block.typeId.startsWith("scoutcamp:")) return false;
+      if (block.isLiquid || block.typeId.startsWith("scoutcamp:")) return false;
       return block.canBeDestroyedByLiquidSpread(LiquidType.Water);
     } catch {
       return false;
@@ -1356,7 +1105,7 @@ var Piece = class _Piece {
       return false;
     }
   }
-  // Step used for the disassembly order (nails come off with their board)
+  // Step used for the disassembly order (nails override this to count with their board)
   get effectiveStep() {
     return this.step;
   }
@@ -1365,24 +1114,13 @@ var Piece = class _Piece {
     void build;
     return [this];
   }
-  // Fractional local box of the piece, for the particle outlines (spec section 8)
+  // Fractional local box for the particle outline
   outline() {
     if (this.cells.length === 0) return void 0;
-    let uMin = Infinity;
-    let uMax = -Infinity;
-    let vMin = Infinity;
-    let vMax = -Infinity;
-    let yMin = Infinity;
-    let yMax = -Infinity;
-    for (const c of this.cells) {
-      uMin = Math.min(uMin, c.u);
-      uMax = Math.max(uMax, c.u + 1);
-      vMin = Math.min(vMin, c.v);
-      vMax = Math.max(vMax, c.v + 1);
-      yMin = Math.min(yMin, c.y);
-      yMax = Math.max(yMax, c.y + 1);
-    }
-    return { uMin, uMax, vMin, vMax, yMin, yMax };
+    const us = this.cells.map((c) => c.u);
+    const vs = this.cells.map((c) => c.v);
+    const ys = this.cells.map((c) => c.y);
+    return { uMin: Math.min(...us), uMax: Math.max(...us) + 1, vMin: Math.min(...vs), vMax: Math.max(...vs) + 1, yMin: Math.min(...ys), yMax: Math.max(...ys) + 1 };
   }
   // All cells read safely; undefined when any of them cannot be read
   readCells(build) {
@@ -1397,12 +1135,10 @@ var Piece = class _Piece {
     }
     return out;
   }
-  // Can the piece go into the world right now?
   canPlace(build) {
     const reads = this.readCells(build);
     if (!reads) return "unreadable";
-    for (const r of reads) if (!this.cellIsFree(r, build)) return "blocked";
-    return "ok";
+    return reads.every((r) => this.cellIsFree(r, build)) ? "ok" : "blocked";
   }
   cellIsFree(r, build) {
     void build;
@@ -1411,10 +1147,7 @@ var Piece = class _Piece {
   // Writes the piece into the world. Assumes canPlace returned "ok" in this same tick.
   write(build) {
     const reads = this.readCells(build);
-    if (!reads) return false;
-    let ok = true;
-    for (const r of reads) ok = this.writeCell(r, build) && ok;
-    return ok;
+    return reads !== void 0 && reads.map((r) => this.writeCell(r, build)).every(Boolean);
   }
   // Removes the piece from the world (all its cells, or only its states where the cell is shared)
   erase(build) {
@@ -1423,22 +1156,18 @@ var Piece = class _Piece {
     for (const r of reads) this.eraseCell(r, build);
     return true;
   }
-  // Is the piece still in the world? undefined = cells unreadable (leave the build alone)
+  // undefined = cells unreadable (leave the build alone)
   isIntact(build) {
     const reads = this.readCells(build);
-    if (!reads) return void 0;
-    for (const r of reads) if (!this.cellIsIntact(r, build)) return false;
-    return true;
+    return reads && reads.every((r) => this.cellIsIntact(r, build));
   }
   // Debug "skip": put the piece in no matter what the player did
   force(build) {
     return this.canPlace(build) === "ok" && this.write(build);
   }
-  // Gives the material back at the piece's center
   dropReturns(build) {
     const dim = build.dimension();
-    if (!dim || !this.returns) return;
-    Safe.spawnItem(dim, this.returns, 1, build.frame.point(this.center));
+    if (dim && this.returns) Safe.spawnItem(dim, this.returns, 1, build.frame.point(this.center));
   }
 };
 
@@ -1448,25 +1177,19 @@ var DeckPiece = class extends Piece {
     super(id, step, cells, center);
     this.deck = deck;
   }
-  deckCell(r, build) {
-    return DeckCell.fromBlock(r.block, build.data.facing);
-  }
+  // Sharing a deck block is fine unless this piece is already in it
   cellIsFree(r, build) {
-    const cell = this.deckCell(r, build);
-    if (cell) return !cell.has(this.deck);
-    return Piece.isFree(r.block);
+    const cell = DeckCell.fromBlock(r.block, build.data.facing);
+    return cell ? !cell.has(this.deck) : Piece.isFree(r.block);
   }
   writeCell(r, build) {
-    const cell = this.deckCell(r, build) ?? DeckCell.empty(build.data.facing);
-    return cell.add(this.deck).applyTo(r.block);
+    return (DeckCell.fromBlock(r.block, build.data.facing) ?? DeckCell.empty(build.data.facing)).add(this.deck).applyTo(r.block);
   }
   eraseCell(r, build) {
-    const cell = this.deckCell(r, build);
-    if (cell) cell.remove(this.deck).applyTo(r.block);
+    DeckCell.fromBlock(r.block, build.data.facing)?.remove(this.deck).applyTo(r.block);
   }
   cellIsIntact(r, build) {
-    const cell = this.deckCell(r, build);
-    return cell !== void 0 && cell.has(this.deck);
+    return DeckCell.fromBlock(r.block, build.data.facing)?.has(this.deck) === true;
   }
 };
 
@@ -1499,8 +1222,7 @@ var BeamPiece = class extends LogPiece {
   }
   outline() {
     const b = super.outline();
-    if (!b) return void 0;
-    return { ...b, vMin: b.vMin + 5 / 16, vMax: b.vMax - 5 / 16, yMin: b.yMin + DeckPx.BEAM_BOTTOM / 16, yMax: b.yMin + DeckPx.BEAM_TOP / 16 };
+    return b && { ...b, vMin: b.vMin + 5 / 16, vMax: b.vMax - 5 / 16, yMin: b.yMin + DeckPx.BEAM_BOTTOM / 16, yMax: b.yMin + DeckPx.BEAM_TOP / 16 };
   }
 };
 
@@ -1517,6 +1239,10 @@ var BoardPiece = class _BoardPiece extends DeckPiece {
     this.v = v;
     this.half = half;
   }
+  kind = "board";
+  consumes = Items.BOARD;
+  returns = Items.BOARD;
+  sound = Sounds.PLACE_BOARD;
   // Outline of a board or of its nails: the half of the row it occupies, between the joists and its top
   static box(cells, half, topPx) {
     const first = cells[0];
@@ -1525,16 +1251,9 @@ var BoardPiece = class _BoardPiece extends DeckPiece {
     const vMin = first.v + (half === "a" ? 0 : 0.5);
     return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
   }
-  kind = "board";
-  consumes = Items.BOARD;
-  returns = Items.BOARD;
-  sound = Sounds.PLACE_BOARD;
-  get nailId() {
-    return `nail_v${this.v}_${this.half}`;
-  }
   // Its nails come off with it (and are lost)
   removedWith(build) {
-    const nail = build.layout.byId(this.nailId);
+    const nail = build.layout.byId(`nail_v${this.v}_${this.half}`);
     return nail && build.isPlaced(nail.id) ? [nail, this] : [this];
   }
   outline() {
@@ -1549,6 +1268,7 @@ var HolePiece = class extends Piece {
   constructor(index, corner) {
     super(`hole_${index}`, 2, [{ u: corner.u, v: corner.v, y: -1 }], { u: corner.u + 0.5, v: corner.v + 0.5, y: -0.5 });
   }
+  // Debug skip: the ground block goes away whatever it is
   force(build) {
     return this.write(build);
   }
@@ -1557,6 +1277,7 @@ var HolePiece = class extends Piece {
   }
   eraseCell() {
   }
+  // a hole is not filled back in
   cellIsIntact(r) {
     return r.block.isAir || r.block.typeId === Blocks.POST;
   }
@@ -1568,14 +1289,18 @@ var JoistPiece = class extends DeckPiece {
   consumes = Items.JOIST;
   returns = Items.JOIST;
   constructor(u, state, vMin, vMax, deckY) {
-    const centerU = u + 0.5 + (state === "offset" ? 0.5 : 0);
-    super(`joist_u${u}`, 6, Vec.range(vMin, vMax).map((v) => ({ u, v, y: deckY })), { u: centerU, v: (vMin + vMax + 1) / 2, y: deckY + 0.6 }, { joist: state });
+    super(
+      `joist_u${u}`,
+      6,
+      Vec.range(vMin, vMax).map((v) => ({ u, v, y: deckY })),
+      { u: u + (state === "offset" ? 1 : 0.5), v: (vMin + vMax + 1) / 2, y: deckY + 0.6 },
+      { joist: state }
+    );
   }
   outline() {
     const b = super.outline();
-    if (!b) return void 0;
     const offset = this.deck.joist === "offset" ? 0.5 : 0;
-    return { ...b, uMin: b.uMin + 6 / 16 + offset, uMax: b.uMax - 6 / 16 + offset, yMin: b.yMin + DeckPx.BEAM_TOP / 16, yMax: b.yMin + DeckPx.JOIST_TOP / 16 };
+    return b && { ...b, uMin: b.uMin + 6 / 16 + offset, uMax: b.uMax - 6 / 16 + offset, yMin: b.yMin + DeckPx.BEAM_TOP / 16, yMax: b.yMin + DeckPx.JOIST_TOP / 16 };
   }
 };
 
@@ -1589,19 +1314,9 @@ var LadderPiece = class _LadderPiece extends Piece {
   constructor(u, v, y) {
     super(`ladder_${y}`, 7, [{ u, v, y }], { u: u + 0.5, v: v + 0.5, y: y + 0.5 });
   }
-  // Vanilla ladder state facing_direction: 2 north, 3 south, 4 west, 5 east = the direction its front faces.
-  // The ladder leans on the post at +u, so it faces -u.
+  // Vanilla facing_direction (2 north, 3 south, 4 west, 5 east) is where the ladder's front points: away from the post at +u
   static facingDirection(facing) {
-    switch (facing) {
-      case "north":
-        return 4;
-      case "east":
-        return 2;
-      case "south":
-        return 5;
-      case "west":
-        return 3;
-    }
+    return { north: 4, east: 2, south: 5, west: 3 }[facing];
   }
   writeCell(r, build) {
     try {
@@ -1631,9 +1346,7 @@ var LashPiece = class extends DeckPiece {
   }
   outline() {
     const b = super.outline();
-    if (!b) return void 0;
-    const in3 = 3 / 16;
-    return { uMin: b.uMin + in3, uMax: b.uMax - in3, vMin: b.vMin + in3, vMax: b.vMax - in3, yMin: b.yMin, yMax: b.yMin + 0.5 };
+    return b && { uMin: b.uMin + 3 / 16, uMax: b.uMax - 3 / 16, vMin: b.vMin + 3 / 16, vMax: b.vMax - 3 / 16, yMin: b.yMin, yMax: b.yMin + 0.5 };
   }
 };
 
@@ -1647,15 +1360,13 @@ var NailPiece = class extends DeckPiece {
       { u: (uMin + uMax + 1) / 2, v: v + (half === "a" ? 0.25 : 0.75), y: deckY + 0.9 },
       { nailedBit: half === "a" ? 1 : 2 }
     );
-    this.v = v;
     this.half = half;
+    this.boardId = `board_v${v}_${half}`;
   }
   kind = "nail";
   consumes = Items.NAIL;
   sound = Sounds.NAIL;
-  get boardId() {
-    return `board_v${this.v}_${this.half}`;
-  }
+  boardId;
   get effectiveStep() {
     return 8;
   }
@@ -1667,6 +1378,7 @@ var NailPiece = class extends DeckPiece {
 // src/pieces/post.ts
 import { BlockPermutation as BlockPermutation3 } from "@minecraft/server";
 var PostPiece = class extends LogPiece {
+  // notchFacesLowV: the half-lap notch faces away from the platform
   constructor(index, corner, deckY, notchFacesLowV) {
     super(
       `post_${index}`,
@@ -1681,14 +1393,11 @@ var PostPiece = class extends LogPiece {
   get dropYawOffset() {
     return 0;
   }
-  isTrunk(r) {
-    return r.local.y < this.deckY;
-  }
   cellIsFree(r, build) {
-    return this.isTrunk(r) ? Piece.isFree(r.block) : super.cellIsFree(r, build);
+    return r.local.y < this.deckY ? Piece.isFree(r.block) : super.cellIsFree(r, build);
   }
   writeCell(r, build) {
-    if (!this.isTrunk(r)) return super.writeCell(r, build);
+    if (r.local.y >= this.deckY) return super.writeCell(r, build);
     try {
       r.block.setPermutation(BlockPermutation3.resolve(Blocks.POST, { [BlockStates.PART]: r.local.y < 0 ? "buried" : "middle" }));
       return true;
@@ -1698,11 +1407,11 @@ var PostPiece = class extends LogPiece {
     }
   }
   eraseCell(r, build) {
-    if (!this.isTrunk(r)) super.eraseCell(r, build);
+    if (r.local.y >= this.deckY) super.eraseCell(r, build);
     else if (r.block.typeId === Blocks.POST) Piece.setAir(r.block);
   }
   cellIsIntact(r, build) {
-    return this.isTrunk(r) ? r.block.typeId === Blocks.POST : super.cellIsIntact(r, build);
+    return r.local.y < this.deckY ? r.block.typeId === Blocks.POST : super.cellIsIntact(r, build);
   }
 };
 
@@ -1730,8 +1439,7 @@ var StakePiece = class extends Piece {
 };
 
 // src/pieces/tent.ts
-var TentPiece = class _TentPiece extends Piece {
-  // ridge above the floor, in blocks
+var TentPiece = class extends Piece {
   constructor(floorHeight) {
     super("tent", 10, [], { u: 0, v: 0, y: floorHeight + 1 });
     this.floorHeight = floorHeight;
@@ -1739,14 +1447,9 @@ var TentPiece = class _TentPiece extends Piece {
   kind = "tent";
   consumes = Items.ROLLED_TENT;
   returns = Items.ROLLED_TENT;
-  static HEIGHT = 3;
+  // The entity sits at the ridge, 3 blocks above the floor, so its small hitbox never covers the bed or the boards
   ridge(build) {
-    return build.frame.platformCenter(this.floorHeight + _TentPiece.HEIGHT);
-  }
-  // The model's ridge runs along its z axis; the build's forward yaw would align it with v, and we want it
-  // along u so the open ends face the ladder side: hence the extra 90 degrees.
-  yaw(build) {
-    return Frame.yawOf(build.data.facing) + 90;
+    return build.frame.platformCenter(this.floorHeight + 3);
   }
   canPlace(build) {
     const dim = build.dimension();
@@ -1756,7 +1459,7 @@ var TentPiece = class _TentPiece extends Piece {
   write(build) {
     const dim = build.dimension();
     if (!dim) return false;
-    const yaw = this.yaw(build);
+    const yaw = Frame.yawOf(build.data.facing) + 90;
     try {
       const entity = dim.spawnEntity(Entities.TENT, this.ridge(build), { initialRotation: yaw });
       entity.setRotation({ x: 0, y: yaw });
@@ -1769,24 +1472,16 @@ var TentPiece = class _TentPiece extends Piece {
     return true;
   }
   erase(build) {
-    const id = build.data.tentEntity;
-    const entity = id ? Safe.entity(id) : void 0;
-    if (entity) {
-      try {
-        entity.remove();
-      } catch {
-      }
+    try {
+      if (build.data.tentEntity) Safe.entity(build.data.tentEntity)?.remove();
+    } catch {
     }
     build.data.tentEntity = void 0;
-    const stake = build.layout.stake;
-    if (stake.canPlace(build) === "ok") stake.write(build);
+    if (build.layout.stake.canPlace(build) === "ok") build.layout.stake.write(build);
     return true;
   }
   isIntact(build) {
-    const id = build.data.tentEntity;
-    if (!id) return false;
-    const e = Safe.entity(id);
-    return e !== void 0 && e.typeId === Entities.TENT;
+    return build.data.tentEntity !== void 0 && Safe.entity(build.data.tentEntity)?.typeId === Entities.TENT;
   }
   dropReturns(build) {
     const dim = build.dimension();
@@ -1804,13 +1499,11 @@ var TentPiece = class _TentPiece extends Piece {
 
 // src/layouts/layout.ts
 var Layout = class {
-  byIdMap;
   get stepCount() {
-    return this.pieces.reduce((max, p) => Math.max(max, p.step), 0);
+    return Math.max(...this.pieces.map((p) => p.step));
   }
   byId(id) {
-    this.byIdMap ??= new Map(this.pieces.map((p) => [p.id, p]));
-    return this.byIdMap.get(id);
+    return this.pieces.find((p) => p.id === id);
   }
   ofStep(step) {
     return this.pieces.filter((p) => p.step === step);
@@ -1822,8 +1515,7 @@ var Layout = class {
 };
 
 // src/layouts/small_tent.ts
-var SmallTentLayout = class _SmallTentLayout extends Layout {
-  static DECK_Y = 2;
+var SmallTentLayout = class extends Layout {
   id = "small_tent";
   dims = {
     stake: { u: 1, v: -1, y: 0 },
@@ -1836,41 +1528,37 @@ var SmallTentLayout = class _SmallTentLayout extends Layout {
       { u: 3, v: 3 }
     ],
     ladder: { u: -1, v: 0, ys: [0, 1, 2] },
-    deckY: _SmallTentLayout.DECK_Y,
-    floorHeight: _SmallTentLayout.DECK_Y + DeckPx.BOARD_TOP / 16
+    deckY: 2,
+    floorHeight: 2 + DeckPx.BOARD_TOP / 16
   };
   stake = new StakePiece(this.dims.stake);
   tent = new TentPiece(this.dims.floorHeight);
   pieces;
   constructor() {
     super();
-    const { corners, footprint: fp, ladder } = this.dims;
-    const pieces = [this.stake];
-    corners.forEach((c, i) => pieces.push(new HolePiece(i, c)));
-    corners.forEach((c, i) => pieces.push(new PostPiece(i, c, _SmallTentLayout.DECK_Y, c.v === fp.vMin)));
-    for (const v of [fp.vMin, fp.vMax]) pieces.push(new BeamPiece(v, fp.uMin, fp.uMax, _SmallTentLayout.DECK_Y));
-    corners.forEach((c, i) => pieces.push(new LashPiece(i, c, _SmallTentLayout.DECK_Y)));
-    pieces.push(
-      new JoistPiece(0, "center", fp.vMin, fp.vMax, _SmallTentLayout.DECK_Y),
-      new JoistPiece(1, "offset", fp.vMin, fp.vMax, _SmallTentLayout.DECK_Y),
-      new JoistPiece(3, "center", fp.vMin, fp.vMax, _SmallTentLayout.DECK_Y)
-    );
-    for (const y of ladder.ys) pieces.push(new LadderPiece(ladder.u, ladder.v, y));
-    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"]) pieces.push(new BoardPiece(v, half, fp.uMin, fp.uMax, _SmallTentLayout.DECK_Y));
-    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"]) pieces.push(new NailPiece(v, half, fp.uMin, fp.uMax, _SmallTentLayout.DECK_Y));
-    pieces.push(this.tent);
-    this.pieces = pieces;
+    const { corners, footprint: fp, ladder, deckY } = this.dims;
+    const halves = ["a", "b"];
+    this.pieces = [
+      this.stake,
+      ...corners.map((c, i) => new HolePiece(i, c)),
+      ...corners.map((c, i) => new PostPiece(i, c, deckY, c.v === fp.vMin)),
+      ...[fp.vMin, fp.vMax].map((v) => new BeamPiece(v, fp.uMin, fp.uMax, deckY)),
+      ...corners.map((c, i) => new LashPiece(i, c, deckY)),
+      new JoistPiece(0, "center", fp.vMin, fp.vMax, deckY),
+      new JoistPiece(1, "offset", fp.vMin, fp.vMax, deckY),
+      new JoistPiece(3, "center", fp.vMin, fp.vMax, deckY),
+      ...ladder.ys.map((y) => new LadderPiece(ladder.u, ladder.v, y)),
+      ...[0, 1, 2, 3].flatMap((v) => halves.map((h) => new BoardPiece(v, h, fp.uMin, fp.uMax, deckY))),
+      ...[0, 1, 2, 3].flatMap((v) => halves.map((h) => new NailPiece(v, h, fp.uMin, fp.uMax, deckY))),
+      this.tent
+    ];
   }
 };
 
 // src/layouts/registry.ts
 var Layouts = class _Layouts {
-  static all = [new SmallTentLayout()];
-  static get default() {
-    const first = _Layouts.all[0];
-    if (!first) throw new Error("no layouts registered");
-    return first;
-  }
+  static default = new SmallTentLayout();
+  static all = [_Layouts.default];
   static byId(id) {
     return _Layouts.all.find((l) => l.id === id);
   }
@@ -1879,8 +1567,8 @@ var Layouts = class _Layouts {
 // src/store.ts
 var Store = class _Store {
   builds = /* @__PURE__ */ new Map();
-  // world cell → build ids whose pieces (placed or not) occupy that cell
   cellIndex = /* @__PURE__ */ new Map();
+  // world cell → ids of the builds with a piece there
   loaded = false;
   load() {
     if (this.loaded) return;
@@ -1894,12 +1582,11 @@ var Store = class _Store {
     for (const id of ids) {
       const raw = Safe.worldProperty(Props.BUILD_PREFIX + id);
       const build = typeof raw === "string" ? _Store.parse(Safe.json(raw)) : void 0;
-      if (!build) {
+      if (build) this.index(build);
+      else {
         console.warn(`[scoutcamp] build ${id} is corrupt; discarded`);
         Safe.setWorldProperty(Props.BUILD_PREFIX + id, void 0);
-        continue;
       }
-      this.index(build);
     }
     this.saveIds();
   }
@@ -1908,12 +1595,9 @@ var Store = class _Store {
     if (!Safe.isRecord(raw)) return void 0;
     const { id, dimension, origin, facing, owner, placed, complete, tentEntity } = raw;
     const layout = Layouts.byId(typeof raw.layout === "string" ? raw.layout : Layouts.default.id);
-    if (!layout) return void 0;
-    if (typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return void 0;
+    if (!layout || typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return void 0;
     if (!Safe.isRecord(origin) || !Safe.isInt(origin.x) || !Safe.isInt(origin.y) || !Safe.isInt(origin.z)) return void 0;
-    if (!Frame.isFacing(facing)) return void 0;
-    if (!Safe.isStringArray(placed)) return void 0;
-    if (typeof complete !== "boolean") return void 0;
+    if (!Frame.isFacing(facing) || !Safe.isStringArray(placed) || typeof complete !== "boolean") return void 0;
     if (tentEntity !== void 0 && typeof tentEntity !== "string") return void 0;
     const data = {
       id,
@@ -1922,7 +1606,7 @@ var Store = class _Store {
       origin: { x: origin.x, y: origin.y, z: origin.z },
       facing,
       owner,
-      placed: placed.filter((p) => layout.byId(p) !== void 0),
+      placed: placed.filter((p) => layout.byId(p)),
       complete
     };
     if (tentEntity !== void 0) data.tentEntity = tentEntity;
@@ -1934,13 +1618,12 @@ var Store = class _Store {
   get(id) {
     return this.builds.get(id);
   }
-  // Creates and persists a new build of a layout at a frame, owned by a player
   create(layout, dimensionId, frame, ownerId) {
-    const raw = Safe.worldProperty(Props.NEXT_ID);
-    const n = Safe.isInt(raw) ? raw : 1;
-    Safe.setWorldProperty(Props.NEXT_ID, n + 1);
+    const n = Safe.worldProperty(Props.NEXT_ID);
+    const id = `b${Safe.isInt(n) ? n : 1}`;
+    Safe.setWorldProperty(Props.NEXT_ID, (Safe.isInt(n) ? n : 1) + 1);
     const build = new Build(
-      { id: `b${n}`, layout: layout.id, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false },
+      { id, layout: layout.id, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false },
       layout
     );
     this.index(build);
@@ -1951,70 +1634,46 @@ var Store = class _Store {
   remove(id) {
     const build = this.builds.get(id);
     if (!build) return;
-    this.unindex(build);
+    this.builds.delete(id);
+    for (const key of this.cellKeys(build)) {
+      const set = this.cellIndex.get(key);
+      set?.delete(id);
+      if (set?.size === 0) this.cellIndex.delete(key);
+    }
     Safe.setWorldProperty(Props.BUILD_PREFIX + id, void 0);
     this.saveIds();
   }
   save(build) {
-    if (!this.builds.has(build.id)) return;
-    Safe.setWorldProperty(Props.BUILD_PREFIX + build.id, build.toJSON());
+    if (this.builds.has(build.data.id)) Safe.setWorldProperty(Props.BUILD_PREFIX + build.data.id, build.toJSON());
   }
-  // Builds whose pieces occupy a world cell
   buildsAt(dimensionId, cell) {
-    const ids = this.cellIndex.get(Vec.key(dimensionId, cell));
-    if (!ids) return [];
-    const out = [];
-    for (const id of ids) {
-      const b = this.builds.get(id);
-      if (b) out.push(b);
-    }
-    return out;
+    return [...this.cellIndex.get(Vec.key(dimensionId, cell)) ?? []].flatMap((id) => this.builds.get(id) ?? []);
   }
-  // Unfinished build owned by a player, if any
   unfinishedOf(playerId) {
-    for (const b of this.builds.values()) if (b.data.owner === playerId && !b.data.complete) return b;
-    return void 0;
+    return this.all().find((b) => b.data.owner === playerId && !b.data.complete);
   }
   // Nearest build (any owner) to a point in a dimension, optionally only unfinished ones
   nearest(dimensionId, point, maxDistance, unfinishedOnly) {
     let best;
     let bestD = maxDistance;
     for (const b of this.builds.values()) {
-      if (b.dimensionId !== dimensionId) continue;
-      if (unfinishedOnly && b.data.complete) continue;
+      if (b.data.dimension !== dimensionId || unfinishedOnly && b.data.complete) continue;
       const d = Vec.distance(b.frame.platformCenter(1), point);
-      if (d <= bestD) {
-        bestD = d;
-        best = b;
-      }
+      if (d > bestD) continue;
+      bestD = d;
+      best = b;
     }
     return best;
   }
   index(build) {
-    this.builds.set(build.id, build);
-    for (const p of build.layout.pieces) {
-      for (const c of p.cells) {
-        const key = Vec.key(build.dimensionId, build.frame.cell(c));
-        let set = this.cellIndex.get(key);
-        if (!set) {
-          set = /* @__PURE__ */ new Set();
-          this.cellIndex.set(key, set);
-        }
-        set.add(build.id);
-      }
+    this.builds.set(build.data.id, build);
+    for (const key of this.cellKeys(build)) {
+      if (!this.cellIndex.has(key)) this.cellIndex.set(key, /* @__PURE__ */ new Set());
+      this.cellIndex.get(key)?.add(build.data.id);
     }
   }
-  unindex(build) {
-    this.builds.delete(build.id);
-    for (const p of build.layout.pieces) {
-      for (const c of p.cells) {
-        const key = Vec.key(build.dimensionId, build.frame.cell(c));
-        const set = this.cellIndex.get(key);
-        if (!set) continue;
-        set.delete(build.id);
-        if (set.size === 0) this.cellIndex.delete(key);
-      }
-    }
+  cellKeys(build) {
+    return build.layout.pieces.flatMap((p) => p.cells.map((c) => Vec.key(build.data.dimension, build.frame.cell(c))));
   }
   saveIds() {
     Safe.setWorldProperty(Props.BUILD_IDS, JSON.stringify([...this.builds.keys()]));
@@ -2026,11 +1685,7 @@ var store = new Store();
 import { world as world4 } from "@minecraft/server";
 var Breaking = class {
   start() {
-    world4.beforeEvents.playerBreakBlock.subscribe((ev) => {
-      Safe.guarded("breaking.before", () => {
-        if (this.onBreak(ev.block, ev.player)) ev.cancel = true;
-      });
-    });
+    world4.beforeEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("breaking.before", () => void (this.onBreak(ev.block, ev.player) && (ev.cancel = true))));
   }
   // Returns true when the break was taken over by the script (and vanilla must be cancelled)
   onBreak(block, player) {
@@ -2047,34 +1702,29 @@ var Breaking = class {
           const p = Safe.player(playerId);
           if (!p) return;
           Text.send(p, Text.t(Keys.MSG_REMOVE_FIRST, Text.t(Keys.PIECE(highest.kind))));
-          hud.denied(p);
+          Sound.to(p, Sounds.DENIED);
         });
       } else {
         Safe.defer("breaking.remove", () => {
-          const current = store.get(build.id);
-          if (current && current.isPlaced(piece.id)) current.remove(piece, Safe.player(playerId));
+          const current = store.get(build.data.id);
+          if (current?.isPlaced(piece.id)) current.remove(piece, Safe.player(playerId));
         });
       }
       return true;
     }
     return false;
   }
-  // The piece the player is taking off that cell: the highest step there; between two boards, the half under the aim
+  // The highest step at that cell; between the two boards of a row, the half under the aim
   pieceToRemove(build, here, player) {
     const top = Math.max(...here.map((p) => p.effectiveStep));
     const candidates = here.filter((p) => p.effectiveStep === top);
     const boards = candidates.filter((p) => p instanceof BoardPiece);
-    if (boards.length > 1) return this.boardUnderAim(build, boards, player);
-    return candidates[0];
-  }
-  boardUnderAim(build, boards, player) {
+    if (boards.length < 2) return candidates[0];
     try {
       const hit = player.getBlockFromViewDirection({ maxDistance: 8 });
       if (hit) {
         const local = build.frame.localOf({ x: hit.block.x + hit.faceLocation.x, y: hit.block.y + hit.faceLocation.y, z: hit.block.z + hit.faceLocation.z });
-        const wanted = local.v - Math.floor(local.v) < 0.5 ? "a" : "b";
-        const match = boards.find((b) => b.half === wanted);
-        if (match) return match;
+        return boards.find((b) => b.half === (local.v - Math.floor(local.v) < 0.5 ? "a" : "b")) ?? boards[0];
       }
     } catch {
     }
@@ -2090,9 +1740,7 @@ import { system as system5, world as world6 } from "@minecraft/server";
 var Inventory = class _Inventory {
   static count(player, itemId) {
     const container = Safe.inventory(player);
-    return container ? _Inventory.countIn(container, itemId) : 0;
-  }
-  static countIn(container, itemId) {
+    if (!container) return 0;
     let n = 0;
     for (let i = 0; i < container.size; i++) {
       try {
@@ -2106,7 +1754,7 @@ var Inventory = class _Inventory {
   // Takes `amount` of an item from anywhere in the inventory; false (and nothing taken) when there is not enough
   static remove(player, itemId, amount) {
     const container = Safe.inventory(player);
-    if (!container || _Inventory.countIn(container, itemId) < amount) return false;
+    if (!container || _Inventory.count(player, itemId) < amount) return false;
     let left = amount;
     for (let i = 0; i < container.size && left > 0; i++) {
       try {
@@ -2128,11 +1776,9 @@ var Inventory = class _Inventory {
   static consumeHeld(player, itemId) {
     const held = Safe.mainhand(player);
     if (!held || held.typeId !== itemId) return false;
-    if (held.amount > 1) {
-      held.amount -= 1;
-      return Safe.setMainhand(player, held);
-    }
-    return Safe.setMainhand(player, void 0);
+    if (held.amount <= 1) return Safe.setMainhand(player, void 0);
+    held.amount -= 1;
+    return Safe.setMainhand(player, held);
   }
   // One use of the hammer in hand; it breaks when its durability runs out
   static wearHammer(player) {
@@ -2160,8 +1806,7 @@ import { system as system4, world as world5 } from "@minecraft/server";
 import { LiquidType as LiquidType2 } from "@minecraft/server";
 var SiteValidator = class _SiteValidator {
   static REASON_ORDER = ["quota", "height", "unreadable", "uneven", "undiggable", "blocked", "overlap"];
-  static DIGGABLE_TAGS = ["dirt", "sand", "gravel", "grass"];
-  static DIGGABLE_TYPES = /* @__PURE__ */ new Set([
+  static DIGGABLE = /* @__PURE__ */ new Set([
     "minecraft:dirt",
     "minecraft:grass_block",
     "minecraft:coarse_dirt",
@@ -2178,7 +1823,7 @@ var SiteValidator = class _SiteValidator {
     "minecraft:farmland",
     "minecraft:grass_path"
   ]);
-  // Full validation. Cheap checks first; every bad cell is collected for the red outlines.
+  // Cheap checks first; every bad cell is collected for the red outlines
   validate(frame, dimension, player) {
     const { volume, footprint, stake, ladder, corners } = frame.dims;
     const reasons = /* @__PURE__ */ new Set();
@@ -2187,58 +1832,42 @@ var SiteValidator = class _SiteValidator {
     const box = frame.volumeBox();
     if (!Safe.inHeightRange(dimension, box.min.y) || !Safe.inHeightRange(dimension, box.max.y)) return { ok: false, reason: "height", badCells };
     const cells = /* @__PURE__ */ new Map();
-    for (let u = volume.uMin; u <= volume.uMax; u++) {
-      for (let v = volume.vMin; v <= volume.vMax; v++) {
+    for (let u = volume.uMin; u <= volume.uMax; u++)
+      for (let v = volume.vMin; v <= volume.vMax; v++)
         for (let y = volume.yMin; y <= volume.yMax; y++) {
           const b = Safe.block(dimension, frame.cell({ u, v, y }));
           if (b) cells.set(`${u}|${v}|${y}`, b);
           else reasons.add("unreadable");
         }
-      }
-    }
     const at = (c) => cells.get(`${c.u}|${c.v}|${c.y}`);
-    const groundCells = [];
+    const flag = (reason2, c) => {
+      reasons.add(reason2);
+      badCells.push(frame.cell(c));
+    };
+    const groundCells = [
+      { u: stake.u, v: stake.v, y: -1 },
+      { u: ladder.u, v: ladder.v, y: -1 }
+    ];
     for (let u = footprint.uMin; u <= footprint.uMax; u++) for (let v = footprint.vMin; v <= footprint.vMax; v++) groundCells.push({ u, v, y: -1 });
-    groundCells.push({ u: stake.u, v: stake.v, y: -1 }, { u: ladder.u, v: ladder.v, y: -1 });
     for (const c of groundCells) {
       const b = at(c);
-      if (b && !this.isSolidGround(b)) {
-        reasons.add("uneven");
-        badCells.push(frame.cell(c));
-      }
+      if (b && !this.isSolidGround(b)) flag("uneven", c);
     }
     for (const corner of corners) {
       const c = { u: corner.u, v: corner.v, y: -1 };
       const b = at(c);
-      if (b && this.isSolidGround(b) && !this.isDiggable(b)) {
-        reasons.add("undiggable");
-        badCells.push(frame.cell(c));
-      }
+      if (b && this.isSolidGround(b) && !this.isDiggable(b)) flag("undiggable", c);
     }
-    for (let u = volume.uMin; u <= volume.uMax; u++) {
-      for (let v = volume.vMin; v <= volume.vMax; v++) {
-        for (let y = 0; y <= volume.yMax; y++) {
-          const b = at({ u, v, y });
-          if (b && !b.isAir) {
-            reasons.add("blocked");
-            badCells.push(frame.cell({ u, v, y }));
-          }
-        }
-      }
-    }
-    for (const other of store.all()) {
-      if (other.dimensionId === dimension.id && Vec.boxesOverlap(box, other.frame.volumeBox())) {
-        reasons.add("overlap");
-        break;
-      }
-    }
+    for (let u = volume.uMin; u <= volume.uMax; u++)
+      for (let v = volume.vMin; v <= volume.vMax; v++) for (let y = 0; y <= volume.yMax; y++) if (at({ u, v, y })?.isAir === false) flag("blocked", { u, v, y });
+    if (store.all().some((other) => other.data.dimension === dimension.id && Vec.boxesOverlap(box, other.frame.volumeBox()))) reasons.add("overlap");
     const reason = _SiteValidator.REASON_ORDER.find((r) => reasons.has(r));
     return reason ? { ok: false, reason, badCells } : { ok: true, badCells };
   }
+  // Plants, snow layers and torches are not ground
   isSolidGround(block) {
     try {
-      if (block.isAir || block.isLiquid) return false;
-      return !block.canBeDestroyedByLiquidSpread(LiquidType2.Water);
+      return !block.isAir && !block.isLiquid && !block.canBeDestroyedByLiquidSpread(LiquidType2.Water);
     } catch {
       return false;
     }
@@ -2246,8 +1875,7 @@ var SiteValidator = class _SiteValidator {
   isDiggable(block) {
     try {
       if (block.typeId === "minecraft:bedrock" || block.typeId.startsWith("scoutcamp:")) return false;
-      if (_SiteValidator.DIGGABLE_TYPES.has(block.typeId)) return true;
-      return _SiteValidator.DIGGABLE_TAGS.some((tag) => block.hasTag(tag));
+      return _SiteValidator.DIGGABLE.has(block.typeId) || ["dirt", "sand", "gravel", "grass"].some((tag) => block.hasTag(tag));
     } catch {
       return false;
     }
@@ -2257,20 +1885,14 @@ var SiteValidator = class _SiteValidator {
 // src/systems/preview.ts
 var Preview = class {
   validator = new SiteValidator();
-  // The construction the plan item starts (there is one plan item for now)
-  get layout() {
-    return Layouts.default;
-  }
   start() {
-    system4.runInterval(() => Safe.guarded("preview.tick", () => this.tick()), Config.PREVIEW_INTERVAL_TICKS);
+    system4.runInterval(() => Safe.guarded("preview.tick", () => this.tick()), 4);
   }
-  // Where the stake would go for what the player is looking at: the air block above the targeted block
+  // Where the stake would go for what the player is looking at (up to 8 blocks): the air block above the targeted block
   candidateFrame(player) {
     try {
-      const hit = player.getBlockFromViewDirection({ maxDistance: Config.PREVIEW_RAY_MAX_DISTANCE, includeLiquidBlocks: false, includePassableBlocks: false });
-      if (!hit) return void 0;
-      const b = hit.block.location;
-      return new Frame({ x: Math.floor(b.x), y: Math.floor(b.y) + 1, z: Math.floor(b.z) }, Frame.facingFromYaw(player.getRotation().y), this.layout.dims);
+      const hit = player.getBlockFromViewDirection({ maxDistance: 8, includeLiquidBlocks: false, includePassableBlocks: false });
+      return hit && new Frame({ x: hit.block.x, y: hit.block.y + 1, z: hit.block.z }, Frame.facingFromYaw(player.getRotation().y), Layouts.default.dims);
     } catch {
       return void 0;
     }
@@ -2279,79 +1901,63 @@ var Preview = class {
   tryStake(player) {
     const frame = this.candidateFrame(player);
     if (!frame) return this.refuse(player, "no_target");
-    const dim = player.dimension;
-    const check = this.validator.validate(frame, dim, player);
+    const check = this.validator.validate(frame, player.dimension, player);
     if (!check.ok) return this.refuse(player, check.reason ?? "blocked");
-    const build = store.create(this.layout, dim.id, frame, player.id);
-    if (!build.place(build.layout.stake, player)) {
-      store.remove(build.id);
-      return;
-    }
+    const build = store.create(Layouts.default, player.dimension.id, frame, player.id);
+    if (!build.place(build.layout.stake, player)) return store.remove(build.data.id);
     Inventory.consumeHeld(player, Items.PLAN);
     Text.send(player, Text.t(Keys.MSG_STAKED));
   }
   refuse(player, reason) {
     Text.send(player, Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(reason))));
-    hud.denied(player);
+    Sound.to(player, Sounds.DENIED);
   }
   tick() {
-    for (const player of world5.getAllPlayers()) {
-      if (player.isValid && Safe.mainhand(player)?.typeId === Items.PLAN) this.showFor(player);
-    }
+    for (const player of world5.getAllPlayers()) if (player.isValid && Safe.mainhand(player)?.typeId === Items.PLAN) this.showFor(player);
   }
   showFor(player) {
     const frame = this.candidateFrame(player);
-    if (!frame) {
-      Text.actionBar(player, Text.t(Keys.BAR_STEP(this.layout.id, 1)));
-      return;
-    }
+    if (!frame) return Text.actionBar(player, Text.t(Keys.BAR_STEP(Layouts.default.id, 1)));
     const check = this.validator.validate(frame, player.dimension, player);
     const color = check.ok ? Particles.GREEN : Particles.RED;
     const { volume, footprint, stake } = frame.dims;
     hud.drawBox(player, frame.worldBox({ uMin: volume.uMin, uMax: volume.uMax + 1, vMin: volume.vMin, vMax: volume.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
     hud.drawBox(player, frame.worldBox({ uMin: footprint.uMin, uMax: footprint.uMax + 1, vMin: footprint.vMin, vMax: footprint.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
     hud.drawBox(player, frame.worldBox({ uMin: stake.u + 0.3, uMax: stake.u + 0.7, vMin: stake.v + 0.3, vMax: stake.v + 0.7, yMin: 0, yMax: 0.8 }), color);
-    for (const cell of check.badCells.slice(0, 12)) {
-      hud.drawBox(player, { min: { x: cell.x, y: cell.y, z: cell.z }, max: { x: cell.x + 1, y: cell.y + 1, z: cell.z + 1 } }, Particles.RED);
-    }
-    if (check.ok) Text.actionBar(player, Text.t(Keys.BAR_PREVIEW_OK));
-    else Text.actionBar(player, Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(check.reason ?? "blocked"))));
+    for (const cell of check.badCells.slice(0, 12)) hud.drawBox(player, { min: cell, max: { x: cell.x + 1, y: cell.y + 1, z: cell.z + 1 } }, Particles.RED);
+    Text.actionBar(player, check.ok ? Text.t(Keys.BAR_PREVIEW_OK) : Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(check.reason ?? "blocked"))));
   }
 };
 var preview = new Preview();
 
 // src/systems/builder.ts
 var Builder = class _Builder {
-  static USE_RANGE_TO_BUILD = 14;
-  // a build counts as "near" when the player is within this distance of its center
+  static NAILS_PER_BOARD = 3;
+  static LADDER_PLAN_B = false;
+  // the script places the ladder itself when vanilla won't attach it to the post
   lastUseTick = /* @__PURE__ */ new Map();
   start() {
-    world6.afterEvents.itemUse.subscribe((ev) => {
-      Safe.guarded("builder.itemUse", () => {
-        if (ev.source.isValid) this.handleUse(ev.source, ev.itemStack);
-      });
-    });
+    world6.afterEvents.itemUse.subscribe((ev) => Safe.guarded("builder.itemUse", () => ev.source.isValid && this.handleUse(ev.source, ev.itemStack)));
     world6.afterEvents.playerInteractWithBlock.subscribe((ev) => {
       Safe.guarded("builder.interactBlock", () => {
         if (!ev.player.isValid) return;
-        const item = ev.beforeItemStack;
-        if (item) this.handleUse(ev.player, item);
+        if (ev.beforeItemStack) this.handleUse(ev.player, ev.beforeItemStack);
         else if (ev.block.typeId === Blocks.STAKE) this.showStatus(ev.player, ev.block);
       });
     });
-    if (Config.LADDER_PLAN_B) this.subscribeLadderPlanB();
+    if (_Builder.LADDER_PLAN_B) this.subscribeLadderPlanB();
     world6.afterEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
     world6.afterEvents.playerPlaceBlock.subscribe((ev) => Safe.guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
-    system5.runInterval(() => Safe.guarded("builder.audit", () => this.audit()), Config.AUDIT_INTERVAL_TICKS);
+    system5.runInterval(() => Safe.guarded("builder.audit", () => this.audit()), 40);
   }
-  // Plan B (spec section 11): the script places the ladder when the item is used near a marked cell
   subscribeLadderPlanB() {
     world6.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
       Safe.guarded("builder.ladderPlanB", () => {
         if (ev.itemStack?.typeId !== Items.LADDER) return;
         const build = this.nearestBuild(ev.player);
-        if (!build || build.layout.stepItem(build.currentStep()) !== Items.LADDER) return;
-        const piece = this.pickByAim(ev.player, build, build.pendingPieces(build.currentStep()));
+        const step = build?.progress().step;
+        if (!build || step === void 0 || build.layout.stepItem(step) !== Items.LADDER) return;
+        const piece = this.pickByAim(ev.player, build, build.pendingPieces(step));
         if (!piece) return;
         ev.cancel = true;
         const id = ev.player.id;
@@ -2363,46 +1969,36 @@ var Builder = class _Builder {
     });
   }
   syncAt(block, player) {
-    for (const build of store.buildsAt(block.dimension.id, block.location)) {
+    for (const build of store.buildsAt(block.dimension.id, block.location))
       system5.run(() => Safe.guarded("builder.sync", () => void build.syncWithWorld(player.isValid ? player : void 0)));
-    }
   }
   audit() {
-    for (const build of store.all()) {
-      if (hud.playersNear(build, Config.MARKS_RANGE * 2).length === 0) continue;
-      build.syncWithWorld();
-    }
+    for (const build of store.all()) if (hud.playersNear(build, 48).length > 0) build.syncWithWorld();
   }
   nearestBuild(player) {
-    return store.nearest(player.dimension.id, player.location, _Builder.USE_RANGE_TO_BUILD, true);
+    return store.nearest(player.dimension.id, player.location, 14, true);
   }
   // Both itemUse (air) and playerInteractWithBlock (block) can fire for one click: handle the first only
   handleUse(player, item) {
-    if (!item.typeId.startsWith("scoutcamp:")) return;
-    const tick = system5.currentTick;
-    if (this.lastUseTick.get(player.id) === tick) return;
-    this.lastUseTick.set(player.id, tick);
-    if (item.typeId === Items.PLAN) {
-      preview.tryStake(player);
-      return;
-    }
+    if (!item.typeId.startsWith("scoutcamp:") || this.lastUseTick.get(player.id) === system5.currentTick) return;
+    this.lastUseTick.set(player.id, system5.currentTick);
+    if (item.typeId === Items.PLAN) return preview.tryStake(player);
     const build = this.nearestBuild(player);
     if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
-    const step = build.currentStep();
+    const step = build.progress().step;
     if (step > build.layout.stepCount) return;
     if (build.layout.stepItem(step) !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(build.layout.id, step))));
-    const needsNails = build.pendingPieces(step).some((p) => p instanceof NailPiece);
-    if (needsNails && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
-    const candidates = build.pendingPieces(step).filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
+    const pending = build.pendingPieces(step);
+    if (pending.some((p) => p instanceof NailPiece) && Inventory.count(player, Items.NAIL) < _Builder.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
+    const candidates = pending.filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
     const piece = step === build.layout.stepCount ? candidates[0] : this.pickByAim(player, build, candidates);
     if (!piece) return this.refuse(player, Text.t(Keys.MSG_TOO_FAR));
     this.placeWithMaterials(build, piece, player);
   }
   refuse(player, why) {
     Text.send(player, why);
-    hud.denied(player);
+    Sound.to(player, Sounds.DENIED);
   }
-  // Places the piece and takes the materials from the player
   placeWithMaterials(build, piece, player) {
     if (!build.place(piece, player)) return;
     switch (piece.consumes) {
@@ -2412,44 +2008,36 @@ var Builder = class _Builder {
         if (!carry.consumeCarriedLog(player)) Inventory.consumeHeld(player, Items.LONG_LOG);
         break;
       case Items.NAIL:
-        Inventory.remove(player, Items.NAIL, Config.NAILS_PER_BOARD);
+        Inventory.remove(player, Items.NAIL, _Builder.NAILS_PER_BOARD);
         Inventory.wearHammer(player);
         break;
       default:
         Inventory.consumeHeld(player, piece.consumes);
     }
   }
-  // The pending piece closest to the player's line of sight (up to USE_RAY_MAX_DISTANCE, cut at the first block hit)
+  // The pending piece closest to the player's line of sight: up to 6 blocks, cut at the first block hit, 3 blocks of tolerance
   pickByAim(player, build, candidates) {
     let head;
     let dir;
+    let maxD = 6;
     try {
       head = player.getHeadLocation();
       dir = player.getViewDirection();
+      const hit = player.getBlockFromViewDirection({ maxDistance: 6, includePassableBlocks: false, includeLiquidBlocks: false });
+      if (hit)
+        maxD = Math.min(maxD, Vec.distance(head, { x: hit.block.x + hit.faceLocation.x, y: hit.block.y + hit.faceLocation.y, z: hit.block.z + hit.faceLocation.z }) + 0.75);
     } catch {
       return void 0;
     }
-    let maxD = Config.USE_RAY_MAX_DISTANCE;
-    try {
-      const hit = player.getBlockFromViewDirection({ maxDistance: Config.USE_RAY_MAX_DISTANCE, includePassableBlocks: false, includeLiquidBlocks: false });
-      if (hit) {
-        const hp = { x: hit.block.x + hit.faceLocation.x, y: hit.block.y + hit.faceLocation.y, z: hit.block.z + hit.faceLocation.z };
-        maxD = Math.min(maxD, Vec.distance(head, hp) + 0.75);
-      }
-    } catch {
-    }
-    const samples = [];
-    for (let d = 0; d <= maxD; d += 0.25) samples.push({ x: head.x + dir.x * d, y: head.y + dir.y * d, z: head.z + dir.z * d });
     let best;
-    let bestD = Config.PICK_MAX_DISTANCE;
+    let bestD = 3;
     for (const piece of candidates) {
       const c = build.frame.point(piece.center);
-      for (const s of samples) {
-        const d = Vec.distance(c, s);
-        if (d < bestD) {
-          bestD = d;
-          best = piece;
-        }
+      for (let d = 0; d <= maxD; d += 0.25) {
+        const dist = Vec.distance(c, { x: head.x + dir.x * d, y: head.y + dir.y * d, z: head.z + dir.z * d });
+        if (dist >= bestD) continue;
+        bestD = dist;
+        best = piece;
       }
     }
     return best;
@@ -2459,11 +2047,8 @@ var Builder = class _Builder {
     const build = store.buildsAt(stakeBlock.dimension.id, stakeBlock.location)[0];
     if (!build) return;
     const p = build.progress();
-    if (p.step > build.layout.stepCount) {
-      Text.send(player, Text.t(Keys.BAR_DONE));
-      return;
-    }
-    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(build.layout.id, p.step)), Text.counter(p.done, p.total)));
+    if (p.step > build.layout.stepCount) return Text.send(player, Text.t(Keys.BAR_DONE));
+    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(build.layout.id, p.step)), `${p.done}/${p.total}`));
     const need = build.layout.stepItem(p.step);
     if (!need) return;
     Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(need), Text.recipeOf(need)));
@@ -2474,23 +2059,14 @@ var builder = new Builder();
 
 // src/systems/debug.ts
 import { ItemStack as ItemStack3, PlayerPermissionLevel, system as system6 } from "@minecraft/server";
-var Debug = class _Debug {
-  static NEAR = 32;
+var Debug = class {
   start() {
     system6.afterEvents.scriptEventReceive.subscribe(
       (ev) => {
         Safe.guarded("debug.command", () => {
-          const source = ev.sourceEntity;
-          if (!source || source.typeId !== "minecraft:player") {
-            console.warn("[scoutcamp] scriptevent needs a player source");
-            return;
-          }
-          const player = source;
-          if (!player.isValid) return;
-          if (player.playerPermissionLevel < PlayerPermissionLevel.Operator) {
-            Text.send(player, Text.t(Keys.DEBUG_NO_PERMISSION));
-            return;
-          }
+          const player = ev.sourceEntity?.typeId === "minecraft:player" ? ev.sourceEntity : void 0;
+          if (!player?.isValid) return console.warn("[scoutcamp] scriptevent needs a player source");
+          if (player.playerPermissionLevel < PlayerPermissionLevel.Operator) return Text.send(player, Text.t(Keys.DEBUG_NO_PERMISSION));
           this.run(ev.id, player);
         });
       },
@@ -2498,26 +2074,22 @@ var Debug = class _Debug {
     );
   }
   run(command, player) {
+    const build = store.nearest(player.dimension.id, player.location, 32, command === ScriptEvents.SKIP);
     switch (command) {
       case ScriptEvents.KIT:
         return this.kit(player);
       case ScriptEvents.PLAN:
         this.give(player, Items.PLAN, 1);
         return Text.send(player, Text.t(Keys.DEBUG_PLAN));
-      case ScriptEvents.SKIP: {
-        const build = store.nearest(player.dimension.id, player.location, _Debug.NEAR, true);
+      case ScriptEvents.SKIP:
         if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
         build.forceStep(player);
         return Text.send(player, Text.t(Keys.DEBUG_SKIPPED));
-      }
-      case ScriptEvents.RESET: {
-        const build = this.nearestBuild(player);
+      case ScriptEvents.RESET:
         if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
         build.destroy();
         return Text.send(player, Text.t(Keys.DEBUG_RESET));
-      }
       case ScriptEvents.STATUS: {
-        const build = this.nearestBuild(player);
         if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
         const p = build.progress();
         return Text.send(player, Text.t(Keys.DEBUG_STATUS, `step ${p.step} (${p.done}/${p.total}) ${build.toJSON()}`));
@@ -2526,40 +2098,39 @@ var Debug = class _Debug {
         return;
     }
   }
-  nearestBuild(player) {
-    return store.nearest(player.dimension.id, player.location, _Debug.NEAR, false);
-  }
   give(player, itemId, amount) {
     const inv = Safe.inventory(player);
     if (!inv) return;
-    let left = amount;
-    while (left > 0) {
-      const n = Math.min(left, 64);
-      left -= n;
-      try {
-        const rest = inv.addItem(new ItemStack3(itemId, n));
+    try {
+      for (let left = amount; left > 0; left -= 64) {
+        const rest = inv.addItem(new ItemStack3(itemId, Math.min(left, 64)));
         if (rest) player.dimension.spawnItem(rest, player.location);
-      } catch (e) {
-        console.warn(`[scoutcamp] give ${itemId}: ${String(e)}`);
-        return;
       }
+    } catch (e) {
+      console.warn(`[scoutcamp] give ${itemId}: ${String(e)}`);
     }
   }
-  // The plan and every material of one small tent; the long logs lie on the ground around the player
+  // The plan and every material of one small tent; the six long logs lie on the ground around the player
   kit(player) {
-    this.give(player, Items.PLAN, 1);
-    this.give(player, Items.JOIST, 3);
-    this.give(player, Items.BOARD, 8);
-    this.give(player, Items.ROPE, 4);
-    this.give(player, Items.NAIL, 24);
-    this.give(player, Items.HAMMER, 1);
-    this.give(player, Items.LADDER, 3);
-    this.give(player, Items.ROLLED_TENT, 1);
-    this.give(player, "minecraft:iron_shovel", 1);
-    const base = player.location;
+    const items = [
+      [Items.PLAN, 1],
+      [Items.JOIST, 3],
+      [Items.BOARD, 8],
+      [Items.ROPE, 4],
+      [Items.NAIL, 24],
+      [Items.HAMMER, 1],
+      [Items.LADDER, 3],
+      [Items.ROLLED_TENT, 1],
+      ["minecraft:iron_shovel", 1]
+    ];
+    for (const [id, n] of items) this.give(player, id, n);
     for (let i = 0; i < 6; i++) {
       const a = i / 6 * Math.PI * 2;
-      carry.spawnGroundLog(player.dimension, { x: base.x + Math.cos(a) * 2.5, y: base.y + 0.5, z: base.z + Math.sin(a) * 2.5 }, a * 180 / Math.PI);
+      carry.spawnGroundLog(
+        player.dimension,
+        { x: player.location.x + Math.cos(a) * 2.5, y: player.location.y + 0.5, z: player.location.z + Math.sin(a) * 2.5 },
+        a * 180 / Math.PI
+      );
     }
     Text.send(player, Text.t(Keys.DEBUG_KIT));
   }
@@ -2572,16 +2143,10 @@ var Takedown = class {
   start() {
     world7.afterEvents.entityHitEntity.subscribe((ev) => {
       Safe.guarded("takedown.hit", () => {
-        const hit = ev.hitEntity;
-        if (!hit.isValid || hit.typeId !== Entities.TENT) return;
-        const attacker = ev.damagingEntity;
-        const actor = attacker.typeId === "minecraft:player" ? attacker : void 0;
-        const build = store.all().find((b) => b.data.tentEntity === hit.id);
-        if (!build) {
-          hit.remove();
-          return;
-        }
-        build.remove(build.layout.tent, actor);
+        if (!ev.hitEntity.isValid || ev.hitEntity.typeId !== Entities.TENT) return;
+        const build = store.all().find((b) => b.data.tentEntity === ev.hitEntity.id);
+        if (!build) return ev.hitEntity.remove();
+        build.remove(build.layout.tent, ev.damagingEntity.typeId === "minecraft:player" ? ev.damagingEntity : void 0);
       });
     });
   }
@@ -2591,7 +2156,6 @@ var takedown = new Takedown();
 // src/main.ts
 var ScoutcampAddon = class {
   started = false;
-  // Wires every system to the world once it is loaded, and hands the plan to first-time players
   start() {
     world8.afterEvents.worldLoad.subscribe(() => this.startSystems());
     world8.afterEvents.playerSpawn.subscribe((ev) => {
@@ -2602,12 +2166,10 @@ var ScoutcampAddon = class {
     if (this.started) return;
     this.started = true;
     Safe.guarded("store.load", () => store.load());
-    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, debug })) {
-      Safe.guarded(`${name}.start`, () => sys.start());
-    }
+    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, debug })) Safe.guarded(`${name}.start`, () => sys.start());
     console.log("[scoutcamp] started");
   }
-  // First visit: one plan and the welcome message (spec section 12)
+  // First visit: one plan and the welcome message
   welcome(playerId) {
     system7.runTimeout(() => {
       Safe.guarded("welcome", () => {

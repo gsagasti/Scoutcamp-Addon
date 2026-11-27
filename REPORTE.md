@@ -17,7 +17,7 @@
 | La estaca queda mientras la carpa está armada | Al armar la carpa la estaca desaparece del suelo (sigue contando como colocada) y vuelve a aparecer al desarmar la carpa | Pedido del usuario: molestaba delante de la carpa terminada. Romper la estaca sin piezas sigue devolviendo el plano. |
 | Carpa con la cumbrera a lo largo de v (frentes abiertos hacia adelante/atrás) | Cumbrera a lo largo de u: los frentes abiertos dan al lado de la escalera | Con la escalera en el lateral (u=-1) se entraba atravesando la lona. |
 | Estados `planks` y `nailed` (0, 1, 2 = cuántas tablas) | Son máscaras de bits 0..3: 1 = tabla A (mitad de v baja), 2 = tabla B | Con un contador no se sabe cuál de las dos mitades dibujar si el jugador coloca primero la B. Mismo número de valores. |
-| Colisión de `deck` "altura de la pieza más alta" | Igual, salvo en las 4 celdas de esquina (punta de base), que siempre tienen colisión de bloque completo (16 px) | Para que la escalera vanilla tenga una cara completa donde apoyarse también en su celda de arriba (y=2). El piso en las esquinas queda a 3,0 bloques en vez de 2,81; el resto sigue a 2,81. Si la escalera igual no se apoya, está el plan B (`LADDER_PLAN_B` en `config.ts`). |
+| Colisión de `deck` "altura de la pieza más alta" | Igual, salvo en las 4 celdas de esquina (punta de base), que siempre tienen colisión de bloque completo (16 px) | Para que la escalera vanilla tenga una cara completa donde apoyarse también en su celda de arriba (y=2). El piso en las esquinas queda a 3,0 bloques en vez de 2,81; el resto sigue a 2,81. Si la escalera igual no se apoya, está el plan B (`Builder.LADDER_PLAN_B` en `src/systems/builder.ts`). |
 | Colisión del bloque `post` (8x8 visual) | Colisión de bloque completo, selección 8x16x8 | Mismo motivo (apoyo de la escalera, sección 11 lo permite). |
 | Selección de pieza "más cercana al punto donde mira" | Se toma la pieza pendiente más cercana a cualquier punto de la línea de visión hasta 6 bloques (cortada en el primer bloque que la tapa), con tolerancia de 3 bloques | Muchas piezas van en celdas de aire: un solo punto de impacto cae detrás de la marca. |
 | Tabla clavada se rompe junto con sus clavos | Al romper una tabla (clavada o no) sale la tabla y se pierden los clavos; para el orden de desarme los clavos cuentan como parte de la tabla | Es lo que dice la tabla de la sección 10; evita que una tabla suelta sea inrompible porque otras ya están clavadas. |
@@ -49,14 +49,14 @@ Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWi
 
 1. ~~Sentido de giro de `minecraft:transformation`~~ **Resuelto sin depender del signo**: la plataforma ya no usa `transformation`; la geometría tiene cada pieza en las cuatro orientaciones del mundo (generada por `tools/gen-deck-geo.mjs`) y el JSON del bloque elige huesos con `bone_visibility` según `facing`. Queda por confirmar en el juego que la clavadera del medio ahora cae centrada en obras que miran al este/oeste.
 2. **Que `itemUse` dispare al usar un ítem custom en el aire** (el documento ya lo lista como riesgo, sobre todo en táctil/consola). Si no dispara, la pieza igual se coloca usando el ítem sobre cualquier bloque cercano a la marca, porque `playerInteractWithBlock` sí dispara; si tampoco alcanza, la alternativa es darle a los ítems un componente de uso (`minecraft:use_modifiers`).
-3. **Escalera vanilla contra la base.** Colisión completa en bases y esquinas para darle cara de apoyo. Plan B listo detrás de `Config.LADDER_PLAN_B` (el script coloca la escalera con la orientación correcta al usarla cerca de la marca).
+3. **Escalera vanilla contra la base.** Colisión completa en bases y esquinas para darle cara de apoyo. Plan B listo detrás de `Builder.LADDER_PLAN_B` (el script coloca la escalera con la orientación correcta al usarla cerca de la marca).
 4. **Cama vanilla sobre las tablas** (colisión de 13 px). Si el juego la rechaza, cambiar a 16 la permutación `planks > 0` en `deck.json` (el piso pasaría a 3,0 bloques, todavía sin daño al bajar).
 5. **Cantidad de permutaciones de `deck`**: 2·2·2·3·4·4·4 = 1536. Está lejos de lo que suele fallar, pero si el registro de contenido se queja, dividir en dos bloques como indica la sección 6.
 6. **Entidades inanimadas**: que `playerInteractWithEntity` (before) dispare al hacer clic en el tronco del suelo sin `minecraft:interact`, y que `entityHitEntity` dispare al pegarle a la carpa aunque `damage_sensor` anule el daño. Si no, agregar `minecraft:interact` a `ground_log` y leer el golpe desde `entityHurt`.
 7. **`worldLoad` después de `/reload`**: el arranque de todos los módulos cuelga de ese evento. Si tras `/reload` el addon no responde, hay que arrancar también desde `system.run` protegido.
 8. **Signo de la rotación de los paneles de la carpa** (±56,31° sobre Z). Elegido según geometrías vanilla; si los paneles apuntan hacia arriba, intercambiar los signos en `models/entity/tent.geo.json`.
 9. **Que la escalera de arriba (celda y=2) y las esquinas con colisión de 16 px no molesten para pisar las tablas** (desnivel de 3 px, el juego lo sube solo).
-10. **Rendimiento de las marcas**: hasta 160 partículas por caja, redibujadas cada 10 ticks por jugador cerca. Si cuesta, subir `MARKS_INTERVAL_TICKS` u `OUTLINE_STEP` en `config.ts`.
+10. **Rendimiento de las marcas**: hasta 160 partículas por caja, redibujadas cada 10 ticks por jugador cerca. Si cuesta, bajar la frecuencia en `Hud.start` o el paso de medio bloque en `Hud.drawBox`.
 11. **Sonidos**: todos los ids están en `sound_definitions.json` vanilla 1.26.60; el tono (`pitch`) es a gusto.
 12. **`slowness` como id de efecto por string** y el uso de `random.break` al gastarse el martillo.
 13. **Rotación inicial de la carpa**: se pasa `initialRotation` al crear la entidad además de `setRotation`, para que no aparezca torcida un instante.
@@ -69,20 +69,20 @@ Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWi
 - Tercera prueba (27/11): **la geometría de bloques se dibuja con el eje X espejado** (un cubo en x -10..-6 del modelo aparece del lado +x del mundo; confirmado con una obra mirando al sur). El generador `tools/gen-deck-geo.mjs` espeja todos los cubos para que los nombres de hueso sigan significando direcciones del mundo. Los modelos de entidad (tronco, carpa) y los otros bloques son simétricos en X, así que no les afecta.
 - Segunda prueba (27/11): si los bloques de la plataforma dejan de coincidir con lo guardado (pasó al cambiar los valores de un estado sin borrar la obra), la revisión periódica da las piezas por perdidas, el juego las rompe como bloques comunes y la obra queda fantasma sin estaca, bloqueando el plano nuevo. Ahora la revisión repone la estaca si falta, desarma la carpa si su entidad desapareció, y una obra sin ninguna pieza en el mundo se borra sola devolviendo el plano; `scoutcamp:reset` barre además cualquier bloque del addon que haya quedado en las celdas de la obra.
 
-## 5. Valores provisorios para ajustar jugando (`src/config.ts` salvo que se indique)
+## 5. Valores provisorios para ajustar jugando (escritos donde se usan)
 
 | Valor | Hoy | Nota |
 |---|---|---|
-| `USE_RAY_MAX_DISTANCE` / `PICK_MAX_DISTANCE` | 6 / 3 bloques | Qué tan lejos y con cuánta tolerancia se elige la pieza apuntada |
-| `PREVIEW_RAY_MAX_DISTANCE` | 8 | Alcance de la vista previa del plano |
-| `HUD_RANGE` / `MARKS_RANGE` | 16 / 24 | Distancia para ver la barra y las marcas |
-| `HUD_INTERVAL_TICKS`, `MARKS_INTERVAL_TICKS`, `PREVIEW_INTERVAL_TICKS` | 10 / 10 / 4 | Frecuencias |
-| `CARRY_INTERVAL_TICKS` | 4 | Qué tan rápido se suelta el tronco al cambiar de casillero |
-| `AUDIT_INTERVAL_TICKS` | 40 | Revisión periódica de la obra |
-| `NAILS_PER_BOARD` | 3 | |
+| Alcance y tolerancia de puntería (`Builder.pickByAim`) | 6 / 3 bloques | Qué tan lejos y con cuánta tolerancia se elige la pieza apuntada |
+| Alcance de la vista previa (`Preview.candidateFrame`) | 8 | |
+| `Hud.NEAR_RANGE` / `Hud.MARKS_RANGE` | 16 / 24 | Distancia para ver la barra y las marcas |
+| Intervalos de barra, marcas y vista previa (`Hud.start`, `Preview.start`) | 10 / 10 / 4 ticks | |
+| `Carry.TICK` | 4 | Qué tan rápido se suelta el tronco al cambiar de casillero |
+| Auditoría (`Builder.start`) | 40 ticks, obras con jugadores a 48 bloques | |
+| `Builder.NAILS_PER_BOARD` | 3 | |
 | Durabilidad del martillo | 64 usos (`items/hammer.json`) | |
-| `USE_RANGE_TO_BUILD` (`build.ts`) | 14 | Hasta qué distancia una obra cuenta como "cerca" al usar un ítem |
-| Barra "Carpa lista" | 1200 ticks (`hud.ts`) | |
+| Distancia a la obra al usar un ítem (`Builder.nearestBuild`) | 14 | |
+| Barra "Carpa lista" (`Hud.updateBars`) | 1200 ticks | |
 | Recetas provisorias | clavadera 1 tronco sobre 1 palo (1 tronco solo es la receta vanilla de tablones y la tapaba), tabla 2 tablones, soga 2 hilos o 3 enredaderas, martillo lingote + 2 palos en L (la columna lingote/palo/palo es la pala de hierro), carpa 6 lanas + 2 palos + 1 soga | `Scoutcamp_BP/recipes` |
 | Apilado | tabla 2, clavadera 16, soga 16, clavo 64 | `Scoutcamp_BP/items` |
 | Alturas en píxeles del nivel y=2 | travesaño 0-6, clavadera 6-10, tabla 10-13 | `deck.json` (colisión) y `models/blocks/deck.geo.json` (modelo) |

@@ -27,7 +27,6 @@ Regla práctica: para agregar una construcción nueva se toca `layouts/` (y `pie
 ### Raíz de `src/`
 
 - **main.ts**: `ScoutcampAddon`. Arranca el `Store` y los sistemas cuando el mundo cargó, y da el plano y el mensaje de bienvenida a cada jugador la primera vez que entra.
-- **config.ts**: números ajustables (distancias de puntería, frecuencias de los intervalos, clavos por tabla, plan B de la escalera). Solo datos.
 - **ids.ts**: todos los identificadores que comparten el script y los packs JSON: bloques, estados, ítems, entidades, partículas, sonidos, claves de dynamic properties y de `/scriptevent`. Solo datos. Si un nombre cambia acá, tiene que cambiar en el JSON del pack.
 - **build.ts**: `Build`, una obra concreta. Tiene los datos que se guardan (`BuildData`: id, layout, dimensión, origen, orientación, dueño, piezas colocadas, terminada) y las operaciones: `progress()` (paso actual y contador), `place(pieza)`, `remove(pieza)`, `syncWithWorld()`, `forceStep()` para el comando skip y `destroy()` para reset. Es el centro del modelo.
 - **store.ts**: `Store`, la lista de obras del mundo. Las guarda y carga de las dynamic properties del mundo (JSON por obra, validado campo por campo), y mantiene un índice de celda del mundo a obras, que `Breaking` usa para saber si un bloque es parte de una obra. `nearest()` y `unfinishedOf()` son las búsquedas que usan los sistemas.
@@ -77,4 +76,4 @@ Regla práctica: para agregar una construcción nueva se toca `layouts/` (y `pie
 - `public`, `private` y `protected` son visibilidad **dentro de una clase**: quién puede llamar a un método. En TypeScript todo miembro es `public` si no se dice otra cosa, por eso no se escribe.
 - `export` es visibilidad **entre archivos**: sin `export`, el nombre existe solo en su archivo. Como cada clase vive en su propio archivo y otros la usan, cada clase lleva `export`. No se puede reemplazar uno por el otro.
 
-Hoy cada archivo exporta una sola clase (y a veces un tipo o una constante de datos). No hay funciones ni constantes sueltas: todo comportamiento es un método y toda constante es un miembro estático de su clase. Los miembros públicos llevan `public` escrito, por estilo. Los imports van en una línea.
+Hoy cada archivo exporta una sola clase (y a veces un tipo o una constante de datos). No hay funciones ni constantes sueltas: todo comportamiento es un método, y los números (distancias, frecuencias, clavos por tabla) están escritos donde se usan, con un comentario corto cuando no es obvio. Los miembros públicos llevan `public` escrito, por estilo. Los imports van en una línea.

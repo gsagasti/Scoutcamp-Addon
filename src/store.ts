@@ -4,14 +4,13 @@ import { Build, type BuildData } from "./build.js";
 import { Safe, type CellPos } from "./helpers/safe.js";
 import { Vec } from "./helpers/vec.js";
 import { Props } from "./ids.js";
+import type { Layout } from "./layouts/layout.js";
 import { Layouts } from "./layouts/registry.js";
 import { Frame } from "./world/frame.js";
-import type { Layout } from "./layouts/layout.js";
 
 export class Store {
   private readonly builds = new Map<string, Build>();
-  // world cell → build ids whose pieces (placed or not) occupy that cell
-  private readonly cellIndex = new Map<string, Set<string>>();
+  private readonly cellIndex = new Map<string, Set<string>>(); // world cell → ids of the builds with a piece there
   private loaded = false;
 
   public load(): void {
@@ -26,12 +25,11 @@ export class Store {
     for (const id of ids) {
       const raw = Safe.worldProperty(Props.BUILD_PREFIX + id);
       const build = typeof raw === "string" ? Store.parse(Safe.json(raw)) : undefined;
-      if (!build) {
+      if (build) this.index(build);
+      else {
         console.warn(`[scoutcamp] build ${id} is corrupt; discarded`);
         Safe.setWorldProperty(Props.BUILD_PREFIX + id, undefined);
-        continue;
       }
-      this.index(build);
     }
     this.saveIds();
   }
@@ -41,12 +39,9 @@ export class Store {
     if (!Safe.isRecord(raw)) return undefined;
     const { id, dimension, origin, facing, owner, placed, complete, tentEntity } = raw;
     const layout = Layouts.byId(typeof raw.layout === "string" ? raw.layout : Layouts.default.id);
-    if (!layout) return undefined;
-    if (typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return undefined;
+    if (!layout || typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return undefined;
     if (!Safe.isRecord(origin) || !Safe.isInt(origin.x) || !Safe.isInt(origin.y) || !Safe.isInt(origin.z)) return undefined;
-    if (!Frame.isFacing(facing)) return undefined;
-    if (!Safe.isStringArray(placed)) return undefined;
-    if (typeof complete !== "boolean") return undefined;
+    if (!Frame.isFacing(facing) || !Safe.isStringArray(placed) || typeof complete !== "boolean") return undefined;
     if (tentEntity !== undefined && typeof tentEntity !== "string") return undefined;
     const data: BuildData = {
       id,
@@ -55,7 +50,7 @@ export class Store {
       origin: { x: origin.x, y: origin.y, z: origin.z },
       facing,
       owner,
-      placed: placed.filter((p) => layout.byId(p) !== undefined),
+      placed: placed.filter((p) => layout.byId(p)),
       complete,
     };
     if (tentEntity !== undefined) data.tentEntity = tentEntity;
@@ -70,13 +65,12 @@ export class Store {
     return this.builds.get(id);
   }
 
-  // Creates and persists a new build of a layout at a frame, owned by a player
   public create(layout: Layout, dimensionId: string, frame: Frame, ownerId: string): Build {
-    const raw = Safe.worldProperty(Props.NEXT_ID);
-    const n = Safe.isInt(raw) ? raw : 1;
-    Safe.setWorldProperty(Props.NEXT_ID, n + 1);
+    const n = Safe.worldProperty(Props.NEXT_ID);
+    const id = `b${Safe.isInt(n) ? n : 1}`;
+    Safe.setWorldProperty(Props.NEXT_ID, (Safe.isInt(n) ? n : 1) + 1);
     const build = new Build(
-      { id: `b${n}`, layout: layout.id, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false },
+      { id, layout: layout.id, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false },
       layout,
     );
     this.index(build);
@@ -88,32 +82,26 @@ export class Store {
   public remove(id: string): void {
     const build = this.builds.get(id);
     if (!build) return;
-    this.unindex(build);
+    this.builds.delete(id);
+    for (const key of this.cellKeys(build)) {
+      const set = this.cellIndex.get(key);
+      set?.delete(id);
+      if (set?.size === 0) this.cellIndex.delete(key);
+    }
     Safe.setWorldProperty(Props.BUILD_PREFIX + id, undefined);
     this.saveIds();
   }
 
   public save(build: Build): void {
-    if (!this.builds.has(build.id)) return; // cancelled meanwhile
-    Safe.setWorldProperty(Props.BUILD_PREFIX + build.id, build.toJSON());
+    if (this.builds.has(build.data.id)) Safe.setWorldProperty(Props.BUILD_PREFIX + build.data.id, build.toJSON());
   }
 
-  // Builds whose pieces occupy a world cell
   public buildsAt(dimensionId: string, cell: CellPos): Build[] {
-    const ids = this.cellIndex.get(Vec.key(dimensionId, cell));
-    if (!ids) return [];
-    const out: Build[] = [];
-    for (const id of ids) {
-      const b = this.builds.get(id);
-      if (b) out.push(b);
-    }
-    return out;
+    return [...(this.cellIndex.get(Vec.key(dimensionId, cell)) ?? [])].flatMap((id) => this.builds.get(id) ?? []);
   }
 
-  // Unfinished build owned by a player, if any
   public unfinishedOf(playerId: string): Build | undefined {
-    for (const b of this.builds.values()) if (b.data.owner === playerId && !b.data.complete) return b;
-    return undefined;
+    return this.all().find((b) => b.data.owner === playerId && !b.data.complete);
   }
 
   // Nearest build (any owner) to a point in a dimension, optionally only unfinished ones
@@ -121,43 +109,25 @@ export class Store {
     let best: Build | undefined;
     let bestD = maxDistance;
     for (const b of this.builds.values()) {
-      if (b.dimensionId !== dimensionId) continue;
-      if (unfinishedOnly && b.data.complete) continue;
+      if (b.data.dimension !== dimensionId || (unfinishedOnly && b.data.complete)) continue;
       const d = Vec.distance(b.frame.platformCenter(1), point);
-      if (d <= bestD) {
-        bestD = d;
-        best = b;
-      }
+      if (d > bestD) continue;
+      bestD = d;
+      best = b;
     }
     return best;
   }
 
   private index(build: Build): void {
-    this.builds.set(build.id, build);
-    for (const p of build.layout.pieces) {
-      for (const c of p.cells) {
-        const key = Vec.key(build.dimensionId, build.frame.cell(c));
-        let set = this.cellIndex.get(key);
-        if (!set) {
-          set = new Set();
-          this.cellIndex.set(key, set);
-        }
-        set.add(build.id);
-      }
+    this.builds.set(build.data.id, build);
+    for (const key of this.cellKeys(build)) {
+      if (!this.cellIndex.has(key)) this.cellIndex.set(key, new Set());
+      this.cellIndex.get(key)?.add(build.data.id);
     }
   }
 
-  private unindex(build: Build): void {
-    this.builds.delete(build.id);
-    for (const p of build.layout.pieces) {
-      for (const c of p.cells) {
-        const key = Vec.key(build.dimensionId, build.frame.cell(c));
-        const set = this.cellIndex.get(key);
-        if (!set) continue;
-        set.delete(build.id);
-        if (set.size === 0) this.cellIndex.delete(key);
-      }
-    }
+  private cellKeys(build: Build): string[] {
+    return build.layout.pieces.flatMap((p) => p.cells.map((c) => Vec.key(build.data.dimension, build.frame.cell(c))));
   }
 
   private saveIds(): void {

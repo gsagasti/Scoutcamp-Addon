@@ -9,11 +9,12 @@ import { Piece, type CellRead } from "./piece.js";
 export class PostPiece extends LogPiece {
   public readonly kind = "post";
 
+  // notchFacesLowV: the half-lap notch faces away from the platform
   constructor(
     index: number,
     corner: { u: number; v: number },
     private readonly deckY: number,
-    notchFacesLowV: boolean, // the half-lap notch faces away from the platform
+    notchFacesLowV: boolean,
   ) {
     super(
       `post_${index}`,
@@ -28,16 +29,12 @@ export class PostPiece extends LogPiece {
     return 0;
   }
 
-  private isTrunk(r: CellRead): boolean {
-    return r.local.y < this.deckY;
-  }
-
   protected override cellIsFree(r: CellRead, build: Build): boolean {
-    return this.isTrunk(r) ? Piece.isFree(r.block) : super.cellIsFree(r, build);
+    return r.local.y < this.deckY ? Piece.isFree(r.block) : super.cellIsFree(r, build);
   }
 
   protected override writeCell(r: CellRead, build: Build): boolean {
-    if (!this.isTrunk(r)) return super.writeCell(r, build);
+    if (r.local.y >= this.deckY) return super.writeCell(r, build);
     try {
       r.block.setPermutation(BlockPermutation.resolve(Blocks.POST, { [BlockStates.PART]: r.local.y < 0 ? "buried" : "middle" }));
       return true;
@@ -48,11 +45,11 @@ export class PostPiece extends LogPiece {
   }
 
   protected override eraseCell(r: CellRead, build: Build): void {
-    if (!this.isTrunk(r)) super.eraseCell(r, build);
+    if (r.local.y >= this.deckY) super.eraseCell(r, build);
     else if (r.block.typeId === Blocks.POST) Piece.setAir(r.block);
   }
 
   protected override cellIsIntact(r: CellRead, build: Build): boolean {
-    return this.isTrunk(r) ? r.block.typeId === Blocks.POST : super.cellIsIntact(r, build);
+    return r.local.y < this.deckY ? r.block.typeId === Blocks.POST : super.cellIsIntact(r, build);
   }
 }

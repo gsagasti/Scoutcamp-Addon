@@ -10,15 +10,6 @@ import type { Piece } from "./piece.js";
 export type BoardHalf = "a" | "b";
 
 export class BoardPiece extends DeckPiece {
-  // Outline of a board or of its nails: the half of the row it occupies, between the joists and its top
-  public static box(cells: readonly LocalCell[], half: BoardHalf, topPx: number): LocalBox | undefined {
-    const first = cells[0];
-    const last = cells[cells.length - 1];
-    if (!first || !last) return undefined;
-    const vMin = first.v + (half === "a" ? 0 : 0.5);
-    return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
-  }
-
   public readonly kind = "board";
   public override readonly consumes = Items.BOARD;
   public override readonly returns = Items.BOARD;
@@ -40,13 +31,18 @@ export class BoardPiece extends DeckPiece {
     );
   }
 
-  public get nailId(): string {
-    return `nail_v${this.v}_${this.half}`;
+  // Outline of a board or of its nails: the half of the row it occupies, between the joists and its top
+  public static box(cells: readonly LocalCell[], half: BoardHalf, topPx: number): LocalBox | undefined {
+    const first = cells[0];
+    const last = cells[cells.length - 1];
+    if (!first || !last) return undefined;
+    const vMin = first.v + (half === "a" ? 0 : 0.5);
+    return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
   }
 
   // Its nails come off with it (and are lost)
   public override removedWith(build: Build): Piece[] {
-    const nail = build.layout.byId(this.nailId);
+    const nail = build.layout.byId(`nail_v${this.v}_${this.half}`);
     return nail && build.isPlaced(nail.id) ? [nail, this] : [this];
   }
 

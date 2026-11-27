@@ -23,7 +23,6 @@ export class BeamPiece extends LogPiece {
 
   public override outline(): LocalBox | undefined {
     const b = super.outline();
-    if (!b) return undefined;
-    return { ...b, vMin: b.vMin + 5 / 16, vMax: b.vMax - 5 / 16, yMin: b.yMin + DeckPx.BEAM_BOTTOM / 16, yMax: b.yMin + DeckPx.BEAM_TOP / 16 };
+    return b && { ...b, vMin: b.vMin + 5 / 16, vMax: b.vMax - 5 / 16, yMin: b.yMin + DeckPx.BEAM_BOTTOM / 16, yMax: b.yMin + DeckPx.BEAM_TOP / 16 };
   }
 }

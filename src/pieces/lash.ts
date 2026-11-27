@@ -15,8 +15,6 @@ export class LashPiece extends DeckPiece {
 
   public override outline(): LocalBox | undefined {
     const b = super.outline();
-    if (!b) return undefined;
-    const in3 = 3 / 16;
-    return { uMin: b.uMin + in3, uMax: b.uMax - in3, vMin: b.vMin + in3, vMax: b.vMax - in3, yMin: b.yMin, yMax: b.yMin + 0.5 };
+    return b && { uMin: b.uMin + 3 / 16, uMax: b.uMax - 3 / 16, vMin: b.vMin + 3 / 16, vMax: b.vMax - 3 / 16, yMin: b.yMin, yMax: b.yMin + 0.5 };
   }
 }

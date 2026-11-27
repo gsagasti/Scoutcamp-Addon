@@ -1,9 +1,9 @@
 // The small tent (spec section 4): a 4x4 platform on two arches, ladder on the left, stake in front.
 //
-//   v=3  B T T B      arco lejano         B = post tip with the beam notched in
-//   v=2  . . . .                          T = beam
+//   v=3  B T T B      far arch            B = post tip with the beam notched in, T = beam
+//   v=2  . . . .
 //   v=1  . . . .                          stake at (u=1, v=-1), ladder at (u=-1, v=0) from y=0 to y=2
-//   v=0  B T T B      arco cercano
+//   v=0  B T T B      near arch
 //        u0 u1 u2 u3
 import { BeamPiece } from "../pieces/beam.js";
 import { BoardPiece } from "../pieces/board.js";
@@ -21,9 +21,7 @@ import type { Dimensions } from "../world/dimensions.js";
 import { Layout } from "./layout.js";
 
 export class SmallTentLayout extends Layout {
-  private static readonly DECK_Y = 2;
   public readonly id = "small_tent";
-
   public readonly dims: Dimensions = {
     stake: { u: 1, v: -1, y: 0 },
     footprint: { uMin: 0, uMax: 3, vMin: 0, vMax: 3 },
@@ -35,31 +33,30 @@ export class SmallTentLayout extends Layout {
       { u: 3, v: 3 },
     ],
     ladder: { u: -1, v: 0, ys: [0, 1, 2] },
-    deckY: SmallTentLayout.DECK_Y,
-    floorHeight: SmallTentLayout.DECK_Y + DeckPx.BOARD_TOP / 16,
+    deckY: 2,
+    floorHeight: 2 + DeckPx.BOARD_TOP / 16,
   };
-
   public readonly stake = new StakePiece(this.dims.stake);
   public readonly tent = new TentPiece(this.dims.floorHeight);
   public readonly pieces: readonly Piece[];
 
   constructor() {
     super();
-    const { corners, footprint: fp, ladder } = this.dims;
-    const pieces: Piece[] = [this.stake];
-    corners.forEach((c, i) => pieces.push(new HolePiece(i, c)));
-    corners.forEach((c, i) => pieces.push(new PostPiece(i, c, SmallTentLayout.DECK_Y, c.v === fp.vMin)));
-    for (const v of [fp.vMin, fp.vMax]) pieces.push(new BeamPiece(v, fp.uMin, fp.uMax, SmallTentLayout.DECK_Y));
-    corners.forEach((c, i) => pieces.push(new LashPiece(i, c, SmallTentLayout.DECK_Y)));
-    pieces.push(
-      new JoistPiece(0, "center", fp.vMin, fp.vMax, SmallTentLayout.DECK_Y),
-      new JoistPiece(1, "offset", fp.vMin, fp.vMax, SmallTentLayout.DECK_Y),
-      new JoistPiece(3, "center", fp.vMin, fp.vMax, SmallTentLayout.DECK_Y),
-    );
-    for (const y of ladder.ys) pieces.push(new LadderPiece(ladder.u, ladder.v, y));
-    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"] as const) pieces.push(new BoardPiece(v, half, fp.uMin, fp.uMax, SmallTentLayout.DECK_Y));
-    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"] as const) pieces.push(new NailPiece(v, half, fp.uMin, fp.uMax, SmallTentLayout.DECK_Y));
-    pieces.push(this.tent);
-    this.pieces = pieces;
+    const { corners, footprint: fp, ladder, deckY } = this.dims;
+    const halves = ["a", "b"] as const;
+    this.pieces = [
+      this.stake,
+      ...corners.map((c, i) => new HolePiece(i, c)),
+      ...corners.map((c, i) => new PostPiece(i, c, deckY, c.v === fp.vMin)),
+      ...[fp.vMin, fp.vMax].map((v) => new BeamPiece(v, fp.uMin, fp.uMax, deckY)),
+      ...corners.map((c, i) => new LashPiece(i, c, deckY)),
+      new JoistPiece(0, "center", fp.vMin, fp.vMax, deckY),
+      new JoistPiece(1, "offset", fp.vMin, fp.vMax, deckY),
+      new JoistPiece(3, "center", fp.vMin, fp.vMax, deckY),
+      ...ladder.ys.map((y) => new LadderPiece(ladder.u, ladder.v, y)),
+      ...[0, 1, 2, 3].flatMap((v) => halves.map((h) => new BoardPiece(v, h, fp.uMin, fp.uMax, deckY))),
+      ...[0, 1, 2, 3].flatMap((v) => halves.map((h) => new NailPiece(v, h, fp.uMin, fp.uMax, deckY))),
+      this.tent,
+    ];
   }
 }

@@ -1,7 +1,7 @@
+// Small helpers for block coordinates
 import type { Vector3 } from "@minecraft/server";
 import type { CellPos } from "./safe.js";
 
-// Small vector and range helpers for block cells
 export class Vec {
   public static floor(v: Vector3): CellPos {
     return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
@@ -17,9 +17,7 @@ export class Vec {
 
   // Integers from a to b, both included
   public static range(a: number, b: number): number[] {
-    const out: number[] = [];
-    for (let i = a; i <= b; i++) out.push(i);
-    return out;
+    return Array.from({ length: b - a + 1 }, (_, i) => a + i);
   }
 
   public static boxesOverlap(a: { min: CellPos; max: CellPos }, b: { min: CellPos; max: CellPos }): boolean {

@@ -1,4 +1,4 @@
-// A piece made from a long log: consumed from the carried log, and returned to the ground as a ground_log entity
+// A piece made from a long log: consumed from the carried log, returned to the ground as a ground_log entity
 import type { Build } from "../build.js";
 import { Items } from "../ids.js";
 import { carry } from "../systems/carry.js";

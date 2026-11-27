@@ -15,7 +15,6 @@ import { takedown } from "./systems/takedown.js";
 export class ScoutcampAddon {
   private started = false;
 
-  // Wires every system to the world once it is loaded, and hands the plan to first-time players
   public start(): void {
     world.afterEvents.worldLoad.subscribe(() => this.startSystems());
     world.afterEvents.playerSpawn.subscribe((ev) => {
@@ -27,13 +26,11 @@ export class ScoutcampAddon {
     if (this.started) return;
     this.started = true;
     Safe.guarded("store.load", () => store.load());
-    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, debug })) {
-      Safe.guarded(`${name}.start`, () => sys.start());
-    }
+    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, debug })) Safe.guarded(`${name}.start`, () => sys.start());
     console.log("[scoutcamp] started");
   }
 
-  // First visit: one plan and the welcome message (spec section 12)
+  // First visit: one plan and the welcome message
   private welcome(playerId: string): void {
     system.runTimeout(() => {
       Safe.guarded("welcome", () => {

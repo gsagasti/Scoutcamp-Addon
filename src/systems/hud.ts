@@ -2,10 +2,10 @@
 // particle outlines of pending pieces.
 import { system, world, type Player, type Vector3 } from "@minecraft/server";
 import type { Build, StepProgress } from "../build.js";
-import { Config } from "../config.js";
 import { Safe } from "../helpers/safe.js";
 import { Sound } from "../helpers/sound.js";
 import { Keys, Text } from "../helpers/text.js";
+import { Vec } from "../helpers/vec.js";
 import { Items, Particles, Sounds } from "../ids.js";
 import { store } from "../store.js";
 
@@ -15,49 +15,38 @@ export interface Box {
 }
 
 export class Hud {
-  private static readonly DONE_BAR_TICKS = 1200;
-  private static readonly MAX_PARTICLES_PER_BOX = 160;
+  public static readonly NEAR_RANGE = 16; // a player this close to a build sees its bar and step titles
+  public static readonly MARKS_RANGE = 24; // and this close, the particle marks
   private readonly completedAt = new Map<string, number>();
 
   public start(): void {
-    system.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
-    system.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
+    system.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), 10);
+    system.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), 10);
   }
 
-  // ---- feedback ----
-
-  public denied(player: Player): void {
-    Sound.to(player, Sounds.DENIED);
-  }
-
-  // Action bar text for a build's progress
   public barFor(build: Build, progress: StepProgress) {
-    const last = build.layout.stepCount;
-    if (progress.step > last) return Text.t(Keys.BAR_DONE);
-    if (progress.step === 1 || progress.step === last) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
+    if (progress.step > build.layout.stepCount) return Text.t(Keys.BAR_DONE);
+    if (progress.step === 1 || progress.step === build.layout.stepCount) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
     return Text.t(Keys.BAR_STEP(build.layout.id, progress.step), String(progress.done)); // the lang text carries "/total"
   }
 
-  // Called after any change of a build: step completed → sound + title for everyone near; otherwise a short
-  // progress line for the player who acted
+  // Step completed → sound + title for everyone near; otherwise a short progress line for the player who acted
   public announceChange(build: Build, before: StepProgress, actor?: Player): void {
     const after = build.progress();
-    const last = build.layout.stepCount;
     const stepName = (step: number) => Text.t(Keys.STEP_NAME(build.layout.id, step));
-    if (after.step > before.step && after.step <= last) {
+    if (after.step > before.step && after.step <= build.layout.stepCount) {
       const dim = build.dimension();
       if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
-      for (const p of this.playersNear(build, Config.HUD_RANGE)) {
+      for (const p of this.playersNear(build, Hud.NEAR_RANGE))
         Text.title(p, Text.t(Keys.TITLE_STEP_DONE, stepName(before.step)), Text.t(Keys.TITLE_NEXT, stepName(after.step)));
-      }
-    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= last) {
-      Text.send(actor, Text.t(Keys.MSG_PROGRESS, stepName(after.step), Text.counter(after.done, after.total)));
+    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= build.layout.stepCount) {
+      Text.send(actor, Text.t(Keys.MSG_PROGRESS, stepName(after.step), `${after.done}/${after.total}`));
     }
   }
 
   // The tent went up: fanfare, particles, final title
   public announceFinished(build: Build, actor?: Player): void {
-    this.completedAt.set(build.id, system.currentTick);
+    this.completedAt.set(build.data.id, system.currentTick);
     const dim = build.dimension();
     const c = build.frame.platformCenter(build.layout.dims.floorHeight + 1);
     if (dim) {
@@ -70,91 +59,65 @@ export class Hud {
         }
       }
     }
-    for (const p of this.playersNear(build, Config.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
+    for (const p of this.playersNear(build, Hud.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
     if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
   }
 
   public playersNear(build: Build, range: number): Player[] {
-    const out: Player[] = [];
-    const c = build.frame.platformCenter(1);
     try {
-      for (const p of world.getAllPlayers()) {
-        if (!p.isValid || p.dimension.id !== build.dimensionId) continue;
-        const l = p.location;
-        if (Math.hypot(l.x - c.x, l.y - c.y, l.z - c.z) <= range) out.push(p);
-      }
+      const c = build.frame.platformCenter(1);
+      return world
+        .getAllPlayers()
+        .filter((p) => p.isValid && p.dimension.id === build.data.dimension && Math.hypot(p.location.x - c.x, p.location.y - c.y, p.location.z - c.z) <= range);
     } catch {
-      // ignore
+      return [];
     }
-    return out;
   }
 
-  // ---- particles ----
-
-  // Outline of an axis-aligned box drawn with particles only this player sees
-  public drawBox(player: Player, box: Box, particle: string): void {
-    const { min, max } = box;
-    const step = Config.OUTLINE_STEP;
-    const xs = this.axisPoints(min.x, max.x, step);
-    const ys = this.axisPoints(min.y, max.y, step);
-    const zs = this.axisPoints(min.z, max.z, step);
+  // Outline of a box drawn with particles only this player sees, at most ~160 particles per box
+  public drawBox(player: Player, { min, max }: Box, particle: string): void {
+    const axis = (a: number, b: number): number[] => {
+      const n = Math.max(1, Math.round((b - a) / 0.5)); // one particle every half block
+      return Vec.range(0, n).map((i) => a + ((b - a) * i) / n);
+    };
     const points: Vector3[] = [];
-    for (const x of xs) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
-    for (const y of ys) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
-    for (const z of zs) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
-    const stride = Math.max(1, Math.ceil(points.length / Hud.MAX_PARTICLES_PER_BOX));
-    for (let i = 0; i < points.length; i += stride) {
-      const p = points[i];
-      if (!p) continue;
-      try {
-        player.spawnParticle(particle, p);
-      } catch {
-        return; // unloaded or player gone
-      }
+    for (const x of axis(min.x, max.x)) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
+    for (const y of axis(min.y, max.y)) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
+    for (const z of axis(min.z, max.z)) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
+    const stride = Math.max(1, Math.ceil(points.length / 160));
+    try {
+      for (let i = 0; i < points.length; i += stride) player.spawnParticle(particle, points[i] ?? min);
+    } catch {
+      // unloaded or player gone
     }
   }
-
-  private axisPoints(a: number, b: number, step: number): number[] {
-    const out: number[] = [];
-    const n = Math.max(1, Math.round((b - a) / step));
-    for (let i = 0; i <= n; i++) out.push(a + ((b - a) * i) / n);
-    return out;
-  }
-
-  // ---- intervals ----
 
   private updateBars(): void {
     for (const player of world.getAllPlayers()) {
-      if (!player.isValid) continue;
-      if (Safe.mainhand(player)?.typeId === Items.PLAN) continue; // the preview owns the bar
-      const build = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, true);
+      if (!player.isValid || Safe.mainhand(player)?.typeId === Items.PLAN) continue; // the preview owns the bar
+      const build = store.nearest(player.dimension.id, player.location, Hud.NEAR_RANGE, true);
       if (build) {
         Text.actionBar(player, this.barFor(build, build.progress()));
         continue;
       }
-      const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
-      if (done && done.data.complete) {
-        const when = this.completedAt.get(done.id);
-        if (when !== undefined && system.currentTick - when < Hud.DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
-      }
+      const done = store.nearest(player.dimension.id, player.location, Hud.NEAR_RANGE, false);
+      const when = done && this.completedAt.get(done.data.id);
+      if (when !== undefined && system.currentTick - when < 1200) Text.actionBar(player, Text.t(Keys.BAR_DONE)); // "tent ready" shows for a minute
     }
   }
 
   private drawMarks(): void {
     for (const build of store.all()) {
       if (build.data.complete) continue;
-      const players = this.playersNear(build, Config.MARKS_RANGE);
-      if (players.length === 0) continue;
+      const players = this.playersNear(build, Hud.MARKS_RANGE);
       const progress = build.progress();
-      if (progress.step > build.layout.stepCount) continue;
-      const boxes: Box[] = [];
-      for (const piece of build.pendingPieces(progress.step)) {
-        const local = piece.outline();
-        if (local) boxes.push(build.frame.worldBox(local));
-      }
+      if (players.length === 0 || progress.step > build.layout.stepCount) continue;
+      const boxes = build.pendingPieces(progress.step).flatMap((p) => {
+        const local = p.outline();
+        return local ? [build.frame.worldBox(local)] : [];
+      });
       if (progress.step === build.layout.stepCount) {
-        // the tent has no cells: outline the platform floor
-        const { footprint: f, floorHeight } = build.layout.dims;
+        const { footprint: f, floorHeight } = build.layout.dims; // the tent has no cells: outline the floor
         boxes.push(build.frame.worldBox({ uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: floorHeight, yMax: floorHeight }));
       }
       for (const player of players) for (const box of boxes) this.drawBox(player, box, Particles.WHITE);

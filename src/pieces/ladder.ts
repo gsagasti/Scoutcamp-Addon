@@ -15,19 +15,9 @@ export class LadderPiece extends Piece {
     super(`ladder_${y}`, 7, [{ u, v, y }], { u: u + 0.5, v: v + 0.5, y: y + 0.5 });
   }
 
-  // Vanilla ladder state facing_direction: 2 north, 3 south, 4 west, 5 east = the direction its front faces.
-  // The ladder leans on the post at +u, so it faces -u.
+  // Vanilla facing_direction (2 north, 3 south, 4 west, 5 east) is where the ladder's front points: away from the post at +u
   public static facingDirection(facing: Facing): number {
-    switch (facing) {
-      case "north":
-        return 4;
-      case "east":
-        return 2;
-      case "south":
-        return 5;
-      case "west":
-        return 3;
-    }
+    return { north: 4, east: 2, south: 5, west: 3 }[facing];
   }
 
   protected writeCell(r: CellRead, build: Build): boolean {

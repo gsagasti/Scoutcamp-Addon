@@ -10,20 +10,14 @@ export class TentPiece extends Piece {
   public readonly kind = "tent";
   public override readonly consumes = Items.ROLLED_TENT;
   public override readonly returns = Items.ROLLED_TENT;
-  public static readonly HEIGHT = 3; // ridge above the floor, in blocks
 
   constructor(private readonly floorHeight: number) {
     super("tent", 10, [], { u: 0, v: 0, y: floorHeight + 1 });
   }
 
+  // The entity sits at the ridge, 3 blocks above the floor, so its small hitbox never covers the bed or the boards
   public ridge(build: Build): Vector3 {
-    return build.frame.platformCenter(this.floorHeight + TentPiece.HEIGHT);
-  }
-
-  // The model's ridge runs along its z axis; the build's forward yaw would align it with v, and we want it
-  // along u so the open ends face the ladder side: hence the extra 90 degrees.
-  public yaw(build: Build): number {
-    return Frame.yawOf(build.data.facing) + 90;
+    return build.frame.platformCenter(this.floorHeight + 3);
   }
 
   public override canPlace(build: Build): PlaceResult {
@@ -35,7 +29,8 @@ export class TentPiece extends Piece {
   public override write(build: Build): boolean {
     const dim = build.dimension();
     if (!dim) return false;
-    const yaw = this.yaw(build);
+    // The model's ridge runs along its z axis; +90 turns it along u so the open ends face the ladder side
+    const yaw = Frame.yawOf(build.data.facing) + 90;
     try {
       const entity = dim.spawnEntity(Entities.TENT, this.ridge(build), { initialRotation: yaw });
       entity.setRotation({ x: 0, y: yaw });
@@ -49,26 +44,18 @@ export class TentPiece extends Piece {
   }
 
   public override erase(build: Build): boolean {
-    const id = build.data.tentEntity;
-    const entity = id ? Safe.entity(id) : undefined;
-    if (entity) {
-      try {
-        entity.remove();
-      } catch {
-        // gone already
-      }
+    try {
+      if (build.data.tentEntity) Safe.entity(build.data.tentEntity)?.remove();
+    } catch {
+      // gone already
     }
     build.data.tentEntity = undefined;
-    const stake = build.layout.stake;
-    if (stake.canPlace(build) === "ok") stake.write(build); // disassembly goes back through the steps
+    if (build.layout.stake.canPlace(build) === "ok") build.layout.stake.write(build); // disassembly goes back through the steps
     return true;
   }
 
   public override isIntact(build: Build): boolean {
-    const id = build.data.tentEntity;
-    if (!id) return false;
-    const e = Safe.entity(id);
-    return e !== undefined && e.typeId === Entities.TENT;
+    return build.data.tentEntity !== undefined && Safe.entity(build.data.tentEntity)?.typeId === Entities.TENT;
   }
 
   public override dropReturns(build: Build): void {
@@ -79,9 +66,9 @@ export class TentPiece extends Piece {
   protected writeCell(): boolean {
     return true;
   }
-  protected eraseCell(): void {
-    // no cells
-  }
+
+  protected eraseCell(): void {}
+
   protected cellIsIntact(): boolean {
     return true;
   }

@@ -11,12 +11,14 @@
     "textures": "node tools/gen-textures.mjs",
     "geo": "node tools/gen-deck-geo.mjs",
     "check": "node tools/check-packs.mjs",
+    "format": "prettier --write \"src/**/*.ts\"",
     "deploy": "pwsh -File ./deploy.ps1",
     "dev": "pwsh -File ./deploy.ps1 -Watch"
   },
   "devDependencies": {
     "@minecraft/server": "2.11.0",
     "esbuild": "^0.25.0",
+    "prettier": "^3.10.1",
     "typescript": "^5.6.0"
   }
 }

@@ -10,10 +10,11 @@ export class NailPiece extends DeckPiece {
   public readonly kind = "nail";
   public override readonly consumes = Items.NAIL;
   public override readonly sound = Sounds.NAIL;
+  public readonly boardId: string;
 
   constructor(
-    public readonly v: number,
-    public readonly half: BoardHalf,
+    v: number,
+    private readonly half: BoardHalf,
     uMin: number,
     uMax: number,
     deckY: number,
@@ -25,10 +26,7 @@ export class NailPiece extends DeckPiece {
       { u: (uMin + uMax + 1) / 2, v: v + (half === "a" ? 0.25 : 0.75), y: deckY + 0.9 },
       { nailedBit: half === "a" ? 1 : 2 },
     );
-  }
-
-  public get boardId(): string {
-    return `board_v${this.v}_${this.half}`;
+    this.boardId = `board_v${v}_${half}`;
   }
 
   public override get effectiveStep(): number {

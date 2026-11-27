@@ -10,14 +10,13 @@ export type JointState = "none" | "vneg" | "vpos"; // post tip, with its half-la
 // Pixel stacking inside the deck layer: beam 1-7, joist 7-12, boards 12-16, nails 16-17
 export const DeckPx = { BEAM_BOTTOM: 1, BEAM_TOP: 7, JOIST_TOP: 12, BOARD_TOP: 16, NAIL_TOP: 17 } as const;
 
-// What a piece contributes to a deck cell
 export interface DeckContribution {
   readonly joint?: JointState;
   readonly beam?: boolean;
   readonly lashed?: boolean;
   readonly joist?: JoistState;
   readonly planksBit?: number; // 1 = board A, 2 = board B
-  readonly nailedBit?: number; // 1 = A, 2 = B
+  readonly nailedBit?: number;
 }
 
 export class DeckCell {
@@ -94,21 +93,19 @@ export class DeckCell {
   // Writes the cell to the world: a deck permutation, or air when nothing is left
   public applyTo(block: Block): boolean {
     try {
-      if (this.isEmpty) {
-        block.setType("minecraft:air");
-        return true;
-      }
-      block.setPermutation(
-        BlockPermutation.resolve(Blocks.DECK, {
-          [BlockStates.JOINT]: this.joint,
-          [BlockStates.BEAM]: this.beam,
-          [BlockStates.LASHED]: this.lashed,
-          [BlockStates.JOIST]: this.joist,
-          [BlockStates.PLANKS]: this.planks,
-          [BlockStates.NAILED]: this.nailed,
-          [BlockStates.FACING]: this.facing,
-        }),
-      );
+      if (this.isEmpty) block.setType("minecraft:air");
+      else
+        block.setPermutation(
+          BlockPermutation.resolve(Blocks.DECK, {
+            [BlockStates.JOINT]: this.joint,
+            [BlockStates.BEAM]: this.beam,
+            [BlockStates.LASHED]: this.lashed,
+            [BlockStates.JOIST]: this.joist,
+            [BlockStates.PLANKS]: this.planks,
+            [BlockStates.NAILED]: this.nailed,
+            [BlockStates.FACING]: this.facing,
+          }),
+        );
       return true;
     } catch (e) {
       console.warn(`[scoutcamp] deck permutation: ${String(e)}`);

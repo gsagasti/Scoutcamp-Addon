@@ -1,4 +1,4 @@
-// Defensive access to the Scripting API (spec section 2). Every world read in the addon goes through Safe.
+// Defensive access to the Scripting API: every world read goes through here and never throws.
 import { world, system, EquipmentSlot, ItemStack, type Block, type Container, type Dimension, type Entity, type Player, type Vector3 } from "@minecraft/server";
 
 export interface CellPos {
@@ -8,7 +8,7 @@ export interface CellPos {
 }
 
 export class Safe {
-  // Runs fn and logs instead of throwing. Used around every event handler and interval body.
+  // Runs fn and logs instead of throwing. Wraps every event handler and interval body.
   public static guarded(label: string, fn: () => void): void {
     try {
       fn();
@@ -17,7 +17,7 @@ export class Safe {
     }
   }
 
-  // Defers a world change out of a before-event (read-only) context
+  // Defers a world change out of a read-only "before" event
   public static defer(label: string, fn: () => void): void {
     system.run(() => Safe.guarded(label, fn));
   }
@@ -32,8 +32,7 @@ export class Safe {
 
   public static inHeightRange(dimension: Dimension, y: number): boolean {
     try {
-      const r = dimension.heightRange;
-      return y >= r.min && y < r.max;
+      return y >= dimension.heightRange.min && y < dimension.heightRange.max;
     } catch {
       return false;
     }
@@ -50,14 +49,12 @@ export class Safe {
     }
   }
 
-  // A player by id, only while they are still in the world
   public static player(id: string): Player | undefined {
     try {
-      for (const p of world.getAllPlayers()) if (p.id === id && p.isValid) return p;
+      return world.getAllPlayers().find((p) => p.id === id && p.isValid);
     } catch {
-      // ignore
+      return undefined;
     }
-    return undefined;
   }
 
   public static entity(id: string): Entity | undefined {
@@ -94,7 +91,6 @@ export class Safe {
     }
   }
 
-  // Drops an item stack into the world
   public static spawnItem(dimension: Dimension, itemId: string, amount: number, at: Vector3): boolean {
     try {
       dimension.spawnItem(new ItemStack(itemId, amount), at);
@@ -131,7 +127,6 @@ export class Safe {
     }
   }
 
-  // Shape checks for data parsed from JSON
   public static isRecord(v: unknown): v is Record<string, unknown> {
     return typeof v === "object" && v !== null && !Array.isArray(v);
   }
