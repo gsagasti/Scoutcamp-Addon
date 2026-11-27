@@ -8,9 +8,10 @@ import { Keys, Text } from "../helpers/text.js";
 import { Entities, Items, Props, Sounds } from "../ids.js";
 
 export class Carry {
-  private static readonly TICK = 4; // how often the hotbar is checked
+  private static readonly TICK = 4; // how often the carried slot is checked; stray logs are scanned every 5th time
   private readonly slots = new Map<string, number>(); // player id → hotbar slot holding the carried log (mirrored in Props.PLAYER_CARRY_SLOT)
   private started = false;
+  private ticks = 0;
 
   public start(): void {
     if (this.started) return;
@@ -27,7 +28,10 @@ export class Carry {
     world.afterEvents.entityDie.subscribe((ev) => Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id)), { entityTypes: ["minecraft:player"] });
     world.afterEvents.playerSpawn.subscribe((ev) => ev.initialSpawn && Safe.guarded("carry.spawn", () => this.revalidate(ev.player)));
     world.afterEvents.playerLeave.subscribe((ev) => this.slots.delete(ev.playerId)); // the property keeps the slot; revalidated on the next spawn
-    system.runInterval(() => Safe.guarded("carry.tick", () => world.getAllPlayers().forEach((p) => Safe.guarded("carry.player", () => this.tickPlayer(p)))), Carry.TICK);
+    system.runInterval(() => {
+      const scanStrays = ++this.ticks % 5 === 0;
+      Safe.guarded("carry.tick", () => world.getAllPlayers().forEach((p) => Safe.guarded("carry.player", () => this.tickPlayer(p, scanStrays))));
+    }, Carry.TICK);
     Safe.guarded("carry.start", () => world.getAllPlayers().forEach((p) => this.revalidate(p))); // after /reload the map is empty but the properties survive
   }
 
@@ -236,11 +240,11 @@ export class Carry {
 
   // ---- interval ----
 
-  private tickPlayer(player: Player): void {
+  private tickPlayer(player: Player, scanStrays: boolean): void {
     const inv = player.isValid ? Safe.inventory(player) : undefined;
     if (!inv) return;
     this.tickCarried(player, inv);
-    this.tickStrays(player, inv);
+    if (scanStrays) this.tickStrays(player, inv);
   }
 
   // Drops the carried log when the hotbar selection changed; otherwise keeps it normalized and heavy

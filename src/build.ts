@@ -168,7 +168,8 @@ export class Build {
     const before = this.progress();
     let changed = false;
     for (const piece of this.layout.pieces) {
-      if (piece === this.layout.stake && this.data.complete) continue; // off the ground while the tent stands
+      if (this.data.complete && piece !== this.layout.tent) continue; // finished: only the tent can go missing
+      if (!piece.countedFromWorld && !this.isPlaced(piece.id)) continue; // not placed and not counted: nothing to read
       const intact = piece.isIntact(this);
       if (intact === undefined) continue;
       if (piece.countedFromWorld) {

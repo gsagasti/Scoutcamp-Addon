@@ -348,7 +348,7 @@ var Hud = class _Hud {
   completedAt = /* @__PURE__ */ new Map();
   start() {
     system2.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), 10);
-    system2.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), 10);
+    system2.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), 20);
   }
   barFor(build, progress) {
     if (progress.step > build.layout.stepCount) return Text.t(Keys.BAR_DONE);
@@ -394,17 +394,17 @@ var Hud = class _Hud {
       return [];
     }
   }
-  // Outline of a box drawn with particles only this player sees, at most ~160 particles per box
+  // Outline of a box drawn with particles only this player sees: one per block of edge, at most 80 per box
   drawBox(player, { min, max }, particle) {
     const axis = (a, b) => {
-      const n = Math.max(1, Math.round((b - a) / 0.5));
+      const n = Math.max(1, Math.round(b - a));
       return Vec.range(0, n).map((i) => a + (b - a) * i / n);
     };
     const points = [];
     for (const x of axis(min.x, max.x)) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
     for (const y of axis(min.y, max.y)) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
     for (const z of axis(min.z, max.z)) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
-    const stride = Math.max(1, Math.ceil(points.length / 160));
+    const stride = Math.max(1, Math.ceil(points.length / 80));
     try {
       for (let i = 0; i < points.length; i += stride) player.spawnParticle(particle, points[i] ?? min);
     } catch {
@@ -423,10 +423,21 @@ var Hud = class _Hud {
       if (when !== void 0 && system2.currentTick - when < 1200) Text.actionBar(player, Text.t(Keys.BAR_DONE));
     }
   }
+  // Is the point within the player's field of view (roughly a 140 degree cone)?
+  static looksAt(player, point) {
+    try {
+      const head = player.getHeadLocation();
+      const view = player.getViewDirection();
+      const d = Vec.distance(head, point);
+      return d < 2 || ((point.x - head.x) * view.x + (point.y - head.y) * view.y + (point.z - head.z) * view.z) / d > 0.35;
+    } catch {
+      return false;
+    }
+  }
   drawMarks() {
     for (const build of store.all()) {
       if (build.data.complete) continue;
-      const players = this.playersNear(build, _Hud.MARKS_RANGE);
+      const players = this.playersNear(build, _Hud.MARKS_RANGE).filter((p) => _Hud.looksAt(p, build.frame.platformCenter(1)));
       const progress = build.progress();
       if (players.length === 0 || progress.step > build.layout.stepCount) continue;
       const boxes = build.pendingPieces(progress.step).flatMap((p) => {
@@ -643,7 +654,8 @@ var Build = class {
     const before = this.progress();
     let changed = false;
     for (const piece of this.layout.pieces) {
-      if (piece === this.layout.stake && this.data.complete) continue;
+      if (this.data.complete && piece !== this.layout.tent) continue;
+      if (!piece.countedFromWorld && !this.isPlaced(piece.id)) continue;
       const intact = piece.isIntact(this);
       if (intact === void 0) continue;
       if (piece.countedFromWorld) {
@@ -786,10 +798,11 @@ var DeckCell = class _DeckCell {
 import { ItemLockMode, ItemStack as ItemStack2, system as system3, world as world3 } from "@minecraft/server";
 var Carry = class _Carry {
   static TICK = 4;
-  // how often the hotbar is checked
+  // how often the carried slot is checked; stray logs are scanned every 5th time
   slots = /* @__PURE__ */ new Map();
   // player id → hotbar slot holding the carried log (mirrored in Props.PLAYER_CARRY_SLOT)
   started = false;
+  ticks = 0;
   start() {
     if (this.started) return;
     this.started = true;
@@ -805,7 +818,10 @@ var Carry = class _Carry {
     world3.afterEvents.entityDie.subscribe((ev) => Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id)), { entityTypes: ["minecraft:player"] });
     world3.afterEvents.playerSpawn.subscribe((ev) => ev.initialSpawn && Safe.guarded("carry.spawn", () => this.revalidate(ev.player)));
     world3.afterEvents.playerLeave.subscribe((ev) => this.slots.delete(ev.playerId));
-    system3.runInterval(() => Safe.guarded("carry.tick", () => world3.getAllPlayers().forEach((p) => Safe.guarded("carry.player", () => this.tickPlayer(p)))), _Carry.TICK);
+    system3.runInterval(() => {
+      const scanStrays = ++this.ticks % 5 === 0;
+      Safe.guarded("carry.tick", () => world3.getAllPlayers().forEach((p) => Safe.guarded("carry.player", () => this.tickPlayer(p, scanStrays))));
+    }, _Carry.TICK);
     Safe.guarded("carry.start", () => world3.getAllPlayers().forEach((p) => this.revalidate(p)));
   }
   // True only when the selected slot really holds the locked log (the map alone is not trusted)
@@ -986,11 +1002,11 @@ var Carry = class _Carry {
     this.applyWeight(player);
   }
   // ---- interval ----
-  tickPlayer(player) {
+  tickPlayer(player, scanStrays) {
     const inv = player.isValid ? Safe.inventory(player) : void 0;
     if (!inv) return;
     this.tickCarried(player, inv);
-    this.tickStrays(player, inv);
+    if (scanStrays) this.tickStrays(player, inv);
   }
   // Drops the carried log when the hotbar selection changed; otherwise keeps it normalized and heavy
   tickCarried(player, inv) {
@@ -1885,6 +1901,8 @@ var SiteValidator = class _SiteValidator {
 // src/systems/preview.ts
 var Preview = class {
   validator = new SiteValidator();
+  cache = /* @__PURE__ */ new Map();
+  // player id -> last validation
   start() {
     system4.runInterval(() => Safe.guarded("preview.tick", () => this.tick()), 4);
   }
@@ -1913,19 +1931,32 @@ var Preview = class {
     Sound.to(player, Sounds.DENIED);
   }
   tick() {
-    for (const player of world5.getAllPlayers()) if (player.isValid && Safe.mainhand(player)?.typeId === Items.PLAN) this.showFor(player);
+    for (const player of world5.getAllPlayers()) {
+      if (player.isValid && Safe.mainhand(player)?.typeId === Items.PLAN) this.showFor(player);
+      else this.cache.delete(player.id);
+    }
+  }
+  // The 175 block reads of a validation are only repeated when the spot moved or a second passed
+  checkCached(player, frame) {
+    const spot = `${frame.origin.x}|${frame.origin.y}|${frame.origin.z}|${frame.facing}`;
+    const last = this.cache.get(player.id);
+    if (last && last.spot === spot && system4.currentTick - last.tick < 20) return last.check;
+    const check = this.validator.validate(frame, player.dimension, player);
+    this.cache.set(player.id, { spot, check, tick: system4.currentTick });
+    return check;
   }
   showFor(player) {
     const frame = this.candidateFrame(player);
     if (!frame) return Text.actionBar(player, Text.t(Keys.BAR_STEP(Layouts.default.id, 1)));
-    const check = this.validator.validate(frame, player.dimension, player);
+    const check = this.checkCached(player, frame);
+    Text.actionBar(player, check.ok ? Text.t(Keys.BAR_PREVIEW_OK) : Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(check.reason ?? "blocked"))));
+    if (system4.currentTick % 20 >= 4) return;
     const color = check.ok ? Particles.GREEN : Particles.RED;
     const { volume, footprint, stake } = frame.dims;
     hud.drawBox(player, frame.worldBox({ uMin: volume.uMin, uMax: volume.uMax + 1, vMin: volume.vMin, vMax: volume.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
     hud.drawBox(player, frame.worldBox({ uMin: footprint.uMin, uMax: footprint.uMax + 1, vMin: footprint.vMin, vMax: footprint.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
     hud.drawBox(player, frame.worldBox({ uMin: stake.u + 0.3, uMax: stake.u + 0.7, vMin: stake.v + 0.3, vMax: stake.v + 0.7, yMin: 0, yMax: 0.8 }), color);
     for (const cell of check.badCells.slice(0, 12)) hud.drawBox(player, { min: cell, max: { x: cell.x + 1, y: cell.y + 1, z: cell.z + 1 } }, Particles.RED);
-    Text.actionBar(player, check.ok ? Text.t(Keys.BAR_PREVIEW_OK) : Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(check.reason ?? "blocked"))));
   }
 };
 var preview = new Preview();

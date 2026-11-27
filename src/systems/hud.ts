@@ -21,7 +21,7 @@ export class Hud {
 
   public start(): void {
     system.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), 10);
-    system.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), 10);
+    system.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), 20); // the particles live 1.2 s, so marks never flicker
   }
 
   public barFor(build: Build, progress: StepProgress) {
@@ -74,17 +74,17 @@ export class Hud {
     }
   }
 
-  // Outline of a box drawn with particles only this player sees, at most ~160 particles per box
+  // Outline of a box drawn with particles only this player sees: one per block of edge, at most 80 per box
   public drawBox(player: Player, { min, max }: Box, particle: string): void {
     const axis = (a: number, b: number): number[] => {
-      const n = Math.max(1, Math.round((b - a) / 0.5)); // one particle every half block
+      const n = Math.max(1, Math.round(b - a));
       return Vec.range(0, n).map((i) => a + ((b - a) * i) / n);
     };
     const points: Vector3[] = [];
     for (const x of axis(min.x, max.x)) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
     for (const y of axis(min.y, max.y)) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
     for (const z of axis(min.z, max.z)) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
-    const stride = Math.max(1, Math.ceil(points.length / 160));
+    const stride = Math.max(1, Math.ceil(points.length / 80));
     try {
       for (let i = 0; i < points.length; i += stride) player.spawnParticle(particle, points[i] ?? min);
     } catch {
@@ -106,10 +106,22 @@ export class Hud {
     }
   }
 
+  // Is the point within the player's field of view (roughly a 140 degree cone)?
+  private static looksAt(player: Player, point: Vector3): boolean {
+    try {
+      const head = player.getHeadLocation();
+      const view = player.getViewDirection();
+      const d = Vec.distance(head, point);
+      return d < 2 || ((point.x - head.x) * view.x + (point.y - head.y) * view.y + (point.z - head.z) * view.z) / d > 0.35;
+    } catch {
+      return false;
+    }
+  }
+
   private drawMarks(): void {
     for (const build of store.all()) {
       if (build.data.complete) continue;
-      const players = this.playersNear(build, Hud.MARKS_RANGE);
+      const players = this.playersNear(build, Hud.MARKS_RANGE).filter((p) => Hud.looksAt(p, build.frame.platformCenter(1)));
       const progress = build.progress();
       if (players.length === 0 || progress.step > build.layout.stepCount) continue;
       const boxes = build.pendingPieces(progress.step).flatMap((p) => {
