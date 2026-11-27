@@ -66,6 +66,7 @@ Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWi
 - Los 10 pasos se completan y la carpa se arma; la escalera vanilla se apoya en la base; la cama se puede poner y se duerme (quedaba 3 px flotando: corregido subiendo las tablas a 16 px).
 - `itemUse` en el aire sí dispara con ítems custom en Windows.
 - Con `format_version 1.26.50`: `ambient_occlusion` debe ser numérico y `minecraft:pushable` no existe (se quitó).
+- Tercera prueba (27/11): **la geometría de bloques se dibuja con el eje X espejado** (un cubo en x -10..-6 del modelo aparece del lado +x del mundo; confirmado con una obra mirando al sur). El generador `tools/gen-deck-geo.mjs` espeja todos los cubos para que los nombres de hueso sigan significando direcciones del mundo. Los modelos de entidad (tronco, carpa) y los otros bloques son simétricos en X, así que no les afecta.
 - Segunda prueba (27/11): si los bloques de la plataforma dejan de coincidir con lo guardado (pasó al cambiar los valores de un estado sin borrar la obra), la revisión periódica da las piezas por perdidas, el juego las rompe como bloques comunes y la obra queda fantasma sin estaca, bloqueando el plano nuevo. Ahora la revisión repone la estaca si falta, desarma la carpa si su entidad desapareció, y una obra sin ninguna pieza en el mundo se borra sola devolviendo el plano; `scoutcamp:reset` barre además cualquier bloque del addon que haya quedado en las celdas de la obra.
 
 ## 5. Valores provisorios para ajustar jugando (`src/config.ts` salvo que se indique)

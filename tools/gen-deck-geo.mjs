@@ -119,6 +119,19 @@ bone("nails_nz", [cube([-6, 16, -4], [1, 1, 1], "nail"), cube([5, 16, -4], [1, 1
 bone("nails_px", [cube([3, 16, -6], [1, 1, 1], "nail"), cube([3, 16, 5], [1, 1, 1], "nail")]);
 bone("nails_nx", [cube([-4, 16, -6], [1, 1, 1], "nail"), cube([-4, 16, 5], [1, 1, 1], "nail")]);
 
+// Bedrock renders block geometry with the X axis mirrored (verified in game on a south-facing build: a cube at
+// model x -10..-6 showed up on the world +x side). Every cube is flipped here so that bone names keep meaning
+// world directions: a "px" bone really appears toward world +x (east).
+for (const b of bones) {
+  for (const c of b.cubes) {
+    const [x, y, z] = c.origin;
+    c.origin = [-(x + c.size[0]), y, z];
+    const { east, west } = c.uv;
+    c.uv.east = west;
+    c.uv.west = east;
+  }
+}
+
 const geo = {
   format_version: "1.21.0",
   "minecraft:geometry": [
