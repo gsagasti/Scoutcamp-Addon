@@ -174,9 +174,20 @@ export class Build {
     if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
   }
 
-  // Debug: erase every placed piece from the world and forget the build
+  // Debug: erase every placed piece from the world and forget the build. Also sweeps any addon block left in
+  // the build's cells and the tent entity, so a build that lost track of its pieces still comes out clean.
   destroy(): void {
     for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
+    this.layout.tent.erase(this);
+    const dim = this.dimension();
+    if (dim) {
+      for (const p of this.layout.pieces) {
+        for (const c of p.cells) {
+          const block = Safe.block(dim, this.frame.cell(c));
+          if (block && block.typeId.startsWith("scoutcamp:")) Safe.guarded("destroy.sweep", () => block.setType("minecraft:air"));
+        }
+      }
+    }
     store.remove(this.id);
   }
 
@@ -192,10 +203,21 @@ export class Build {
       if (piece.countedFromWorld) {
         if (this.setPlaced(piece.id, intact)) changed = true;
       } else if (!intact && this.isPlaced(piece.id)) {
+        if (piece === this.layout.stake) {
+          // The stake is the handle to cancel a build: if something took it away, put it back
+          if (piece.canPlace(this) === "ok" && piece.write(this)) continue;
+        }
+        if (piece === this.layout.tent) piece.erase(this); // forgets the entity and brings the stake back
         this.setPlaced(piece.id, false);
-        if (piece === this.layout.tent) this.data.tentEntity = undefined;
         changed = true;
       }
+    }
+    // Nothing left in the world and no stake to break: the build is gone, the plan goes back to the ground
+    if (this.placedSet.size === 0 || (!this.isPlaced(this.layout.stake.id) && !this.data.complete)) {
+      const dim = this.dimension();
+      if (dim) spawnItemAt(dim, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
+      store.remove(this.id);
+      return true;
     }
     if (changed) {
       const after = this.progress();
