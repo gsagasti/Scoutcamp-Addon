@@ -1,6 +1,6 @@
 // Small inventory operations on a player, all defensive
 import type { Container, Player } from "@minecraft/server";
-import { Items, Sounds } from "./ids.js";
+import { Items, Sounds } from "../ids.js";
 import { Safe } from "./safe.js";
 import { Sound } from "./sound.js";
 

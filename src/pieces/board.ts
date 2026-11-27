@@ -1,0 +1,56 @@
+// A board: half a block wide, running along u on top of the joists. Two per row (halves "a" and "b").
+import type { Build } from "../build.js";
+import { Vec } from "../helpers/safe.js";
+import { Items, Sounds } from "../ids.js";
+import { DeckPx } from "../world/deck_cell.js";
+import type { LocalBox, LocalCell } from "../world/dimensions.js";
+import { DeckPiece } from "./deck_piece.js";
+import type { Piece } from "./piece.js";
+
+export type BoardHalf = "a" | "b";
+
+// Outline of a board or its nails: the half of the row it occupies, between the joists and its top
+export function boardBox(cells: readonly LocalCell[], half: BoardHalf, topPx: number): LocalBox | undefined {
+  const first = cells[0];
+  const last = cells[cells.length - 1];
+  if (!first || !last) return undefined;
+  const vMin = first.v + (half === "a" ? 0 : 0.5);
+  return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
+}
+
+export class BoardPiece extends DeckPiece {
+  readonly kind = "board";
+  override readonly consumes = Items.BOARD;
+  override readonly returns = Items.BOARD;
+  override readonly sound = Sounds.PLACE_BOARD;
+
+  constructor(
+    readonly v: number,
+    readonly half: BoardHalf,
+    uMin: number,
+    uMax: number,
+    deckY: number,
+  ) {
+    super(
+      `board_v${v}_${half}`,
+      8,
+      Vec.range(uMin, uMax).map((u) => ({ u, v, y: deckY })),
+      { u: (uMin + uMax + 1) / 2, v: v + (half === "a" ? 0.25 : 0.75), y: deckY + 0.8 },
+      { planksBit: half === "a" ? 1 : 2 },
+    );
+  }
+
+  get nailId(): string {
+    return `nail_v${this.v}_${this.half}`;
+  }
+
+  // Its nails come off with it (and are lost)
+  override removedWith(build: Build): Piece[] {
+    const nail = build.layout.byId(this.nailId);
+    return nail && build.isPlaced(nail.id) ? [nail, this] : [this];
+  }
+
+  override outline(): LocalBox | undefined {
+    return boardBox(this.cells, this.half, DeckPx.BOARD_TOP);
+  }
+}

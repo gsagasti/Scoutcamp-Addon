@@ -1,18 +1,18 @@
 // Using items on a build: which build, which step, which pending piece the player is aiming at, what gets
 // consumed. Also the periodic audit that keeps the saved state in line with the world.
-import { system, world, type Block, type ItemStack, type Player, type Vector3 } from "@minecraft/server";
-import type { RawMessage } from "@minecraft/server";
+import { system, world, type Block, type ItemStack, type Player, type RawMessage, type Vector3 } from "@minecraft/server";
+import type { Build } from "../build.js";
+import { Config } from "../config.js";
+import { Inventory } from "../helpers/inventory.js";
+import { Safe, Vec } from "../helpers/safe.js";
+import { Keys, Text } from "../helpers/text.js";
+import { Blocks, Items } from "../ids.js";
+import { NailPiece } from "../pieces/nail.js";
+import type { Piece } from "../pieces/piece.js";
+import { store } from "../store.js";
 import { carry } from "./carry.js";
-import { Config } from "../util/config.js";
 import { hud } from "./hud.js";
-import { Blocks, Items } from "../util/ids.js";
-import { Inventory } from "../util/inventory.js";
-import { STEP_COUNT, STEP_ITEM } from "../domain/layout.js";
-import { NailPiece, type Piece } from "../domain/pieces.js";
 import { preview } from "./preview.js";
-import { store, type Build } from "../domain/store.js";
-import { Safe, Vec } from "../util/safe.js";
-import { Text, Keys } from "../util/text.js";
 
 const USE_RANGE_TO_BUILD = 14; // a build counts as "near" when the player is within this distance of its center
 
@@ -50,13 +50,13 @@ export class Builder {
       Safe.guarded("builder.ladderPlanB", () => {
         if (ev.itemStack?.typeId !== Items.LADDER) return;
         const build = this.nearestBuild(ev.player);
-        if (!build || build.currentStep() !== 7) return;
-        const piece = this.pickByAim(ev.player, build, build.pendingPieces(7));
+        if (!build || build.layout.stepItem(build.currentStep()) !== Items.LADDER) return;
+        const piece = this.pickByAim(ev.player, build, build.pendingPieces(build.currentStep()));
         if (!piece) return;
         ev.cancel = true;
         const id = ev.player.id;
         Safe.defer("builder.ladderPlanB.place", () => {
-          const p = world.getAllPlayers().find((x) => x.id === id && x.isValid);
+          const p = Safe.player(id);
           if (p) this.placeWithMaterials(build, piece, p);
         });
       });
@@ -96,12 +96,13 @@ export class Builder {
     if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
 
     const step = build.currentStep();
-    if (step > STEP_COUNT) return;
-    if (STEP_ITEM[step] !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(step))));
-    if (step === 9 && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
+    if (step > build.layout.stepCount) return;
+    if (build.layout.stepItem(step) !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(build.layout.id, step))));
+    const needsNails = build.pendingPieces(step).some((p) => p instanceof NailPiece);
+    if (needsNails && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
 
     const candidates = build.pendingPieces(step).filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
-    const piece = step === STEP_COUNT ? candidates[0] : this.pickByAim(player, build, candidates);
+    const piece = step === build.layout.stepCount ? candidates[0] : this.pickByAim(player, build, candidates);
     if (!piece) return this.refuse(player, Text.t(Keys.MSG_TOO_FAR));
     this.placeWithMaterials(build, piece, player);
   }
@@ -172,15 +173,15 @@ export class Builder {
     const build = store.buildsAt(stakeBlock.dimension.id, stakeBlock.location)[0];
     if (!build) return;
     const p = build.progress();
-    if (p.step > STEP_COUNT) {
+    if (p.step > build.layout.stepCount) {
       Text.send(player, Text.t(Keys.BAR_DONE));
       return;
     }
-    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(p.step)), Text.counter(p.done, p.total)));
-    const need = STEP_ITEM[p.step];
+    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(build.layout.id, p.step)), Text.counter(p.done, p.total)));
+    const need = build.layout.stepItem(p.step);
     if (!need) return;
     Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(need), Text.recipeOf(need)));
-    if (p.step === 9 && Safe.inventory(player)) Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(Items.NAIL), Text.recipeOf(Items.NAIL)));
+    if (need === Items.NAIL) Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(Items.HAMMER), Text.recipeOf(Items.HAMMER)));
   }
 }
 

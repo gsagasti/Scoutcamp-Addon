@@ -11,11 +11,11 @@ import {
   type Player,
   type Vector3,
 } from "@minecraft/server";
-import { Config } from "../util/config.js";
-import { Entities, Items, Props, Sounds } from "../util/ids.js";
-import { Safe } from "../util/safe.js";
-import { Text, Keys } from "../util/text.js";
-import { Sound } from "../util/sound.js";
+import { Config } from "../config.js";
+import { Entities, Items, Props, Sounds } from "../ids.js";
+import { Safe } from "../helpers/safe.js";
+import { Text, Keys } from "../helpers/text.js";
+import { Sound } from "../helpers/sound.js";
 
 const SLOWNESS = "slowness";
 // Renewed every cycle; long enough to bridge a skipped tick, short enough to vanish soon after dropping.

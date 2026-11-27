@@ -1,18 +1,18 @@
 // All user-facing text goes through lang keys (RP texts/*.lang). Text only builds and sends RawMessages.
 import type { Player, RawMessage } from "@minecraft/server";
-import { Items } from "./ids.js";
+import { Items } from "../ids.js";
 
 export type Arg = string | number | RawMessage;
 
 export const Keys = {
-  // Action bar
+  // Action bar. Step texts belong to a construction: scoutcamp.<layout>.bar.step<N> (%s = count on counted steps)
   BAR_PREVIEW_OK: "scoutcamp.bar.preview_ok",
   BAR_PREVIEW_BAD: "scoutcamp.bar.preview_bad", // %s reason
-  BAR_STEP: (step: number): string => `scoutcamp.bar.step${step}`, // steps 2..9 take %s = count; 1 and 10 have none
+  BAR_STEP: (layoutId: string, step: number): string => `scoutcamp.${layoutId}.bar.step${step}`,
   BAR_DONE: "scoutcamp.bar.done",
 
-  // Step names (1..10)
-  STEP_NAME: (step: number): string => `scoutcamp.step.${step}`,
+  // Step names: scoutcamp.<layout>.step.<N>
+  STEP_NAME: (layoutId: string, step: number): string => `scoutcamp.${layoutId}.step.${step}`,
 
   // Titles
   TITLE_STEP_DONE: "scoutcamp.title.step_done", // %s step name

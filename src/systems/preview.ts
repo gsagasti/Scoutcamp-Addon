@@ -1,13 +1,16 @@
 // Plan preview (spec section 8): site validation, the footprint outline while holding the plan, and staking.
 import { system, world, LiquidType, type Block, type Dimension, type Player } from "@minecraft/server";
-import { Config } from "../util/config.js";
+import { Config } from "../config.js";
+import { Inventory } from "../helpers/inventory.js";
+import { Safe, Vec, type CellPos } from "../helpers/safe.js";
+import { Keys, Text } from "../helpers/text.js";
+import { Items, Particles } from "../ids.js";
+import type { Layout } from "../layouts/layout.js";
+import { Layouts } from "../layouts/registry.js";
+import { store } from "../store.js";
+import type { LocalCell } from "../world/dimensions.js";
+import { Frame } from "../world/frame.js";
 import { hud } from "./hud.js";
-import { Items, Particles } from "../util/ids.js";
-import { CORNERS, FOOTPRINT, Frame, LADDER_U, LADDER_V, STAKE_CELL, VOLUME, boxesOverlap, facingFromYaw, type LocalCell } from "../domain/layout.js";
-import { Inventory } from "../util/inventory.js";
-import { store } from "../domain/store.js";
-import { Safe, type CellPos } from "../util/safe.js";
-import { Text, Keys } from "../util/text.js";
 
 export type Reason = "quota" | "height" | "unreadable" | "uneven" | "undiggable" | "blocked" | "overlap";
 
@@ -17,7 +20,7 @@ export interface SiteCheck {
   readonly badCells: readonly CellPos[];
 }
 
-// Decides whether a frame is a valid place for a build and which cells are in the way
+// Decides whether a frame is a valid place for a construction and which cells are in the way
 export class SiteValidator {
   private static readonly REASON_ORDER: readonly Reason[] = ["quota", "height", "unreadable", "uneven", "undiggable", "blocked", "overlap"];
   private static readonly DIGGABLE_TAGS = ["dirt", "sand", "gravel", "grass"];
@@ -41,6 +44,7 @@ export class SiteValidator {
 
   // Full validation. Cheap checks first; every bad cell is collected for the red outlines.
   validate(frame: Frame, dimension: Dimension, player: Player | undefined): SiteCheck {
+    const { volume, footprint, stake, ladder, corners } = frame.dims;
     const reasons = new Set<Reason>();
     const badCells: CellPos[] = [];
 
@@ -51,9 +55,9 @@ export class SiteValidator {
 
     // Read the whole volume once
     const cells = new Map<string, Block>();
-    for (let u = VOLUME.uMin; u <= VOLUME.uMax; u++) {
-      for (let v = VOLUME.vMin; v <= VOLUME.vMax; v++) {
-        for (let y = VOLUME.yMin; y <= VOLUME.yMax; y++) {
+    for (let u = volume.uMin; u <= volume.uMax; u++) {
+      for (let v = volume.vMin; v <= volume.vMax; v++) {
+        for (let y = volume.yMin; y <= volume.yMax; y++) {
           const b = Safe.block(dimension, frame.cell({ u, v, y }));
           if (b) cells.set(`${u}|${v}|${y}`, b);
           else reasons.add("unreadable");
@@ -64,8 +68,8 @@ export class SiteValidator {
 
     // Flat ground under the footprint, the stake and the ladder
     const groundCells: LocalCell[] = [];
-    for (let u = FOOTPRINT.uMin; u <= FOOTPRINT.uMax; u++) for (let v = FOOTPRINT.vMin; v <= FOOTPRINT.vMax; v++) groundCells.push({ u, v, y: -1 });
-    groundCells.push({ u: STAKE_CELL.u, v: STAKE_CELL.v, y: -1 }, { u: LADDER_U, v: LADDER_V, y: -1 });
+    for (let u = footprint.uMin; u <= footprint.uMax; u++) for (let v = footprint.vMin; v <= footprint.vMax; v++) groundCells.push({ u, v, y: -1 });
+    groundCells.push({ u: stake.u, v: stake.v, y: -1 }, { u: ladder.u, v: ladder.v, y: -1 });
     for (const c of groundCells) {
       const b = at(c);
       if (b && !this.isSolidGround(b)) {
@@ -75,7 +79,7 @@ export class SiteValidator {
     }
 
     // Diggable holes
-    for (const corner of CORNERS) {
+    for (const corner of corners) {
       const c = { u: corner.u, v: corner.v, y: -1 };
       const b = at(c);
       if (b && this.isSolidGround(b) && !this.isDiggable(b)) {
@@ -85,9 +89,9 @@ export class SiteValidator {
     }
 
     // Free space from y=0 up over the whole volume
-    for (let u = VOLUME.uMin; u <= VOLUME.uMax; u++) {
-      for (let v = VOLUME.vMin; v <= VOLUME.vMax; v++) {
-        for (let y = 0; y <= VOLUME.yMax; y++) {
+    for (let u = volume.uMin; u <= volume.uMax; u++) {
+      for (let v = volume.vMin; v <= volume.vMax; v++) {
+        for (let y = 0; y <= volume.yMax; y++) {
           const b = at({ u, v, y });
           if (b && !b.isAir) {
             reasons.add("blocked");
@@ -99,7 +103,7 @@ export class SiteValidator {
 
     // No overlap with another build
     for (const other of store.all()) {
-      if (other.dimensionId === dimension.id && boxesOverlap(box, other.frame.volumeBox())) {
+      if (other.dimensionId === dimension.id && Vec.boxesOverlap(box, other.frame.volumeBox())) {
         reasons.add("overlap");
         break;
       }
@@ -132,6 +136,11 @@ export class SiteValidator {
 export class Preview {
   private readonly validator = new SiteValidator();
 
+  // The construction the plan item starts (there is one plan item for now)
+  private get layout(): Layout {
+    return Layouts.default;
+  }
+
   start(): void {
     system.runInterval(() => Safe.guarded("preview.tick", () => this.tick()), Config.PREVIEW_INTERVAL_TICKS);
   }
@@ -142,7 +151,7 @@ export class Preview {
       const hit = player.getBlockFromViewDirection({ maxDistance: Config.PREVIEW_RAY_MAX_DISTANCE, includeLiquidBlocks: false, includePassableBlocks: false });
       if (!hit) return undefined;
       const b = hit.block.location;
-      return new Frame({ x: Math.floor(b.x), y: Math.floor(b.y) + 1, z: Math.floor(b.z) }, facingFromYaw(player.getRotation().y));
+      return new Frame({ x: Math.floor(b.x), y: Math.floor(b.y) + 1, z: Math.floor(b.z) }, Frame.facingFromYaw(player.getRotation().y), this.layout.dims);
     } catch {
       return undefined;
     }
@@ -156,7 +165,7 @@ export class Preview {
     const check = this.validator.validate(frame, dim, player);
     if (!check.ok) return this.refuse(player, check.reason ?? "blocked");
 
-    const build = store.create(dim.id, frame, player.id);
+    const build = store.create(this.layout, dim.id, frame, player.id);
     if (!build.place(build.layout.stake, player)) {
       store.remove(build.id);
       return;
@@ -179,14 +188,15 @@ export class Preview {
   private showFor(player: Player): void {
     const frame = this.candidateFrame(player);
     if (!frame) {
-      Text.actionBar(player, Text.t(Keys.BAR_STEP(1)));
+      Text.actionBar(player, Text.t(Keys.BAR_STEP(this.layout.id, 1)));
       return;
     }
     const check = this.validator.validate(frame, player.dimension, player);
     const color = check.ok ? Particles.GREEN : Particles.RED;
-    hud.drawBox(player, frame.worldBox({ uMin: VOLUME.uMin, uMax: VOLUME.uMax + 1, vMin: VOLUME.vMin, vMax: VOLUME.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
-    hud.drawBox(player, frame.worldBox({ uMin: FOOTPRINT.uMin, uMax: FOOTPRINT.uMax + 1, vMin: FOOTPRINT.vMin, vMax: FOOTPRINT.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
-    hud.drawBox(player, frame.worldBox({ uMin: STAKE_CELL.u + 0.3, uMax: STAKE_CELL.u + 0.7, vMin: STAKE_CELL.v + 0.3, vMax: STAKE_CELL.v + 0.7, yMin: 0, yMax: 0.8 }), color);
+    const { volume, footprint, stake } = frame.dims;
+    hud.drawBox(player, frame.worldBox({ uMin: volume.uMin, uMax: volume.uMax + 1, vMin: volume.vMin, vMax: volume.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
+    hud.drawBox(player, frame.worldBox({ uMin: footprint.uMin, uMax: footprint.uMax + 1, vMin: footprint.vMin, vMax: footprint.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
+    hud.drawBox(player, frame.worldBox({ uMin: stake.u + 0.3, uMax: stake.u + 0.7, vMin: stake.v + 0.3, vMax: stake.v + 0.7, yMin: 0, yMax: 0.8 }), color);
     for (const cell of check.badCells.slice(0, 12)) {
       hud.drawBox(player, { min: { x: cell.x, y: cell.y, z: cell.z }, max: { x: cell.x + 1, y: cell.y + 1, z: cell.z + 1 } }, Particles.RED);
     }

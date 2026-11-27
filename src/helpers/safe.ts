@@ -3,11 +3,11 @@ import {
   world,
   system,
   EquipmentSlot,
+  ItemStack,
   type Block,
   type Container,
   type Dimension,
   type Entity,
-  type ItemStack,
   type Player,
   type Vector3,
 } from "@minecraft/server";
@@ -18,7 +18,7 @@ export interface CellPos {
   readonly z: number;
 }
 
-// Small vector helpers for block cells
+// Small vector and range helpers for block cells
 export class Vec {
   static floor(v: Vector3): CellPos {
     return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
@@ -32,8 +32,15 @@ export class Vec {
     return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   }
 
-  static center(p: CellPos): Vector3 {
-    return { x: p.x + 0.5, y: p.y + 0.5, z: p.z + 0.5 };
+  // Integers from a to b, both included
+  static range(a: number, b: number): number[] {
+    const out: number[] = [];
+    for (let i = a; i <= b; i++) out.push(i);
+    return out;
+  }
+
+  static boxesOverlap(a: { min: CellPos; max: CellPos }, b: { min: CellPos; max: CellPos }): boolean {
+    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
   }
 }
 
@@ -120,6 +127,17 @@ export class Safe {
     try {
       return player.getComponent("minecraft:equippable")?.setEquipment(EquipmentSlot.Mainhand, item) === true;
     } catch {
+      return false;
+    }
+  }
+
+  // Drops an item stack into the world
+  static spawnItem(dimension: Dimension, itemId: string, amount: number, at: Vector3): boolean {
+    try {
+      dimension.spawnItem(new ItemStack(itemId, amount), at);
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] spawnItem ${itemId}: ${String(e)}`);
       return false;
     }
   }

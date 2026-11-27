@@ -129,7 +129,8 @@ Scripts never contain user-facing strings: every message is `{ translate: key, w
 Params are `%s` (single) or `%1$s`, `%2$s` (several).
 
 ## Script modules (`src/`)
-`domain/`: `pieces.ts` (`Piece` hierarchy, `DeckCell`, `Layout`), `store.ts` (`Build`, `Store`), `layout.ts` (axes, `Frame`, sizes).
-`systems/` (classes with `start()`): `builder.ts`, `preview.ts` (`Preview`, `SiteValidator`), `carry.ts`, `breaking.ts`, `tent.ts`, `hud.ts`, `debug.ts`.
-`util/`: `Safe`/`Vec` (safe.ts), `Inventory`, `Text` + `Keys`, `Sound`, `ids.ts`, `config.ts`. `main.ts` holds `ScoutcampAddon`.
-Geometry lives only in `domain/layout.ts` and `domain/pieces.ts`.
+See `docs/guia-codigo.md` (Spanish) for the file-by-file guide. Layers: `helpers/` (Safe, Vec, Text, Sound, Inventory),
+model (`world/` Frame + DeckCell + Dimensions, `pieces/` one class per piece, `layouts/` one class per construction,
+`build.ts`, `store.ts`), `systems/` (one class per game-facing system, each with `start()`), `main.ts` (`ScoutcampAddon`).
+Text keys of steps are per construction: `scoutcamp.<layout id>.step.<n>` and `scoutcamp.<layout id>.bar.step<n>`.
+Saved builds carry `layout` (defaults to `small_tent` for older saves).

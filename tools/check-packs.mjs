@@ -125,7 +125,7 @@ for (const p of walk(join(RP, "particles"))) {
 }
 
 // ---- identifiers used in src/ids.ts
-const ids = readFileSync(join(root, "src", "util", "ids.ts"), "utf8");
+const ids = readFileSync(join(root, "src", "ids.ts"), "utf8");
 for (const m of ids.matchAll(/"(scoutcamp:[a-z_]+)"/g)) {
   const id = m[1];
   const known = blockIds.has(id) || itemIds.has(id) || bpEntities.has(id) || particleIds.has(id);
@@ -152,9 +152,9 @@ for (const lang of languages) {
   }
   langKeys.set(lang, keys);
 }
-const textTs = readFileSync(join(root, "src", "util", "text.ts"), "utf8");
+const textTs = readFileSync(join(root, "src", "helpers", "text.ts"), "utf8");
 const needed = new Set([...textTs.matchAll(/"(scoutcamp\.[a-z_.]+)"/g)].map((m) => m[1]));
-for (let s = 1; s <= 10; s++) needed.add(`scoutcamp.step.${s}`), needed.add(`scoutcamp.bar.step${s}`);
+for (let s = 1; s <= 10; s++) needed.add(`scoutcamp.small_tent.step.${s}`), needed.add(`scoutcamp.small_tent.bar.step${s}`);
 for (const r of ["unreadable", "uneven", "undiggable", "blocked", "overlap", "height", "quota", "no_target"]) needed.add(`scoutcamp.reason.${r}`);
 for (const k of ["stake", "hole", "post", "beam", "lash", "joist", "ladder", "board", "nail", "tent"]) needed.add(`scoutcamp.piece.${k}`);
 for (const i of ["long_log", "joist", "board", "rope", "nail", "hammer", "rolled_tent", "ladder", "tent_plan"]) needed.add(`scoutcamp.recipe.${i}`);

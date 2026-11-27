@@ -26,29 +26,29 @@ entity.scoutcamp:tent.name=Carpa
 ## Barra de acción
 scoutcamp.bar.preview_ok=Lugar correcto · Usá el plano para clavarlo
 scoutcamp.bar.preview_bad=No se puede acá: %s
-scoutcamp.bar.step1=Paso 1/10 · Plano · Mirá un terreno plano con el plano en la mano
-scoutcamp.bar.step2=Paso 2/10 · Pozos %s/4 · Cavá el suelo en las marcas
-scoutcamp.bar.step3=Paso 3/10 · Bases %s/4 · Traé un tronco largo y usalo en un pozo
-scoutcamp.bar.step4=Paso 4/10 · Travesaños %s/2 · Usá un tronco largo sobre un arco
-scoutcamp.bar.step5=Paso 5/10 · Amarres %s/4 · Usá la soga en la punta de cada base
-scoutcamp.bar.step6=Paso 6/10 · Clavaderas %s/3 · Usá una clavadera sobre los travesaños
-scoutcamp.bar.step7=Paso 7/10 · Escaleras %s/3 · Poné escaleras de mano en las marcas
-scoutcamp.bar.step8=Paso 8/10 · Tablas %s/8 · Colocá las tablas sobre las clavaderas
-scoutcamp.bar.step9=Paso 9/10 · Clavado %s/8 · Usá el martillo en cada tabla (3 clavos)
-scoutcamp.bar.step10=Paso 10/10 · Carpa · Usá la carpa enrollada sobre la plataforma
+scoutcamp.small_tent.bar.step1=Paso 1/10 · Plano · Mirá un terreno plano con el plano en la mano
+scoutcamp.small_tent.bar.step2=Paso 2/10 · Pozos %s/4 · Cavá el suelo en las marcas
+scoutcamp.small_tent.bar.step3=Paso 3/10 · Bases %s/4 · Traé un tronco largo y usalo en un pozo
+scoutcamp.small_tent.bar.step4=Paso 4/10 · Travesaños %s/2 · Usá un tronco largo sobre un arco
+scoutcamp.small_tent.bar.step5=Paso 5/10 · Amarres %s/4 · Usá la soga en la punta de cada base
+scoutcamp.small_tent.bar.step6=Paso 6/10 · Clavaderas %s/3 · Usá una clavadera sobre los travesaños
+scoutcamp.small_tent.bar.step7=Paso 7/10 · Escaleras %s/3 · Poné escaleras de mano en las marcas
+scoutcamp.small_tent.bar.step8=Paso 8/10 · Tablas %s/8 · Colocá las tablas sobre las clavaderas
+scoutcamp.small_tent.bar.step9=Paso 9/10 · Clavado %s/8 · Usá el martillo en cada tabla (3 clavos)
+scoutcamp.small_tent.bar.step10=Paso 10/10 · Carpa · Usá la carpa enrollada sobre la plataforma
 scoutcamp.bar.done=Carpa lista · Poné una cama adentro para dormir
 
 ## Nombres de pasos
-scoutcamp.step.1=Plano
-scoutcamp.step.2=Pozos
-scoutcamp.step.3=Bases
-scoutcamp.step.4=Travesaños
-scoutcamp.step.5=Amarres
-scoutcamp.step.6=Clavaderas
-scoutcamp.step.7=Escaleras
-scoutcamp.step.8=Tablas
-scoutcamp.step.9=Clavado
-scoutcamp.step.10=Carpa
+scoutcamp.small_tent.step.1=Plano
+scoutcamp.small_tent.step.2=Pozos
+scoutcamp.small_tent.step.3=Bases
+scoutcamp.small_tent.step.4=Travesaños
+scoutcamp.small_tent.step.5=Amarres
+scoutcamp.small_tent.step.6=Clavaderas
+scoutcamp.small_tent.step.7=Escaleras
+scoutcamp.small_tent.step.8=Tablas
+scoutcamp.small_tent.step.9=Clavado
+scoutcamp.small_tent.step.10=Carpa
 
 ## Títulos
 scoutcamp.title.step_done=%s: ¡listo!

@@ -1,5 +1,5 @@
 import type { Dimension, Player, Vector3 } from "@minecraft/server";
-import type { SoundSpec } from "./ids.js";
+import type { SoundSpec } from "../ids.js";
 
 export class Sound {
   // Only this player hears it (feedback for their own action)

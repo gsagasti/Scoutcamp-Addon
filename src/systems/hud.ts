@@ -1,13 +1,13 @@
 // Everything the player sees and hears about a build: action bar, titles, chat progress, celebration and the
 // particle outlines of pending pieces.
 import { system, world, type Player, type Vector3 } from "@minecraft/server";
-import { Config } from "../util/config.js";
-import { Items, Particles, Sounds } from "../util/ids.js";
-import { FLOOR_HEIGHT, STEP_COUNT } from "../domain/layout.js";
-import { store, type Build, type StepProgress } from "../domain/store.js";
-import { Safe } from "../util/safe.js";
-import { Text, Keys } from "../util/text.js";
-import { Sound } from "../util/sound.js";
+import type { Build, StepProgress } from "../build.js";
+import { Config } from "../config.js";
+import { Safe } from "../helpers/safe.js";
+import { Sound } from "../helpers/sound.js";
+import { Keys, Text } from "../helpers/text.js";
+import { Items, Particles, Sounds } from "../ids.js";
+import { store } from "../store.js";
 
 const MAX_PARTICLES_PER_BOX = 160;
 const DONE_BAR_TICKS = 1200;
@@ -32,24 +32,27 @@ export class Hud {
   }
 
   // Action bar text for a build's progress
-  barFor(progress: StepProgress) {
-    if (progress.step > STEP_COUNT) return Text.t(Keys.BAR_DONE);
-    if (progress.step === 1 || progress.step === STEP_COUNT) return Text.t(Keys.BAR_STEP(progress.step));
-    return Text.t(Keys.BAR_STEP(progress.step), String(progress.done)); // the lang text carries "/total"
+  barFor(build: Build, progress: StepProgress) {
+    const last = build.layout.stepCount;
+    if (progress.step > last) return Text.t(Keys.BAR_DONE);
+    if (progress.step === 1 || progress.step === last) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
+    return Text.t(Keys.BAR_STEP(build.layout.id, progress.step), String(progress.done)); // the lang text carries "/total"
   }
 
   // Called after any change of a build: step completed → sound + title for everyone near; otherwise a short
   // progress line for the player who acted
   announceChange(build: Build, before: StepProgress, actor?: Player): void {
     const after = build.progress();
-    if (after.step > before.step && after.step <= STEP_COUNT) {
+    const last = build.layout.stepCount;
+    const stepName = (step: number) => Text.t(Keys.STEP_NAME(build.layout.id, step));
+    if (after.step > before.step && after.step <= last) {
       const dim = build.dimension();
       if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
-      const done = Text.t(Keys.TITLE_STEP_DONE, Text.t(Keys.STEP_NAME(before.step)));
-      const next = Text.t(Keys.TITLE_NEXT, Text.t(Keys.STEP_NAME(after.step)));
-      for (const p of this.playersNear(build, Config.HUD_RANGE)) Text.title(p, done, next);
-    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= STEP_COUNT) {
-      Text.send(actor, Text.t(Keys.MSG_PROGRESS, Text.t(Keys.STEP_NAME(after.step)), Text.counter(after.done, after.total)));
+      for (const p of this.playersNear(build, Config.HUD_RANGE)) {
+        Text.title(p, Text.t(Keys.TITLE_STEP_DONE, stepName(before.step)), Text.t(Keys.TITLE_NEXT, stepName(after.step)));
+      }
+    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= last) {
+      Text.send(actor, Text.t(Keys.MSG_PROGRESS, stepName(after.step), Text.counter(after.done, after.total)));
     }
   }
 
@@ -57,7 +60,7 @@ export class Hud {
   announceFinished(build: Build, actor?: Player): void {
     this.completedAt.set(build.id, system.currentTick);
     const dim = build.dimension();
-    const c = build.frame.platformCenter(FLOOR_HEIGHT + 1);
+    const c = build.frame.platformCenter(build.layout.dims.floorHeight + 1);
     if (dim) {
       Sound.at(dim, c, Sounds.TENT_DONE);
       for (let i = 0; i < 24; i++) {
@@ -127,7 +130,7 @@ export class Hud {
       if (Safe.mainhand(player)?.typeId === Items.PLAN) continue; // the preview owns the bar
       const build = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, true);
       if (build) {
-        Text.actionBar(player, this.barFor(build.progress()));
+        Text.actionBar(player, this.barFor(build, build.progress()));
         continue;
       }
       const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
@@ -144,15 +147,16 @@ export class Hud {
       const players = this.playersNear(build, Config.MARKS_RANGE);
       if (players.length === 0) continue;
       const progress = build.progress();
-      if (progress.step > STEP_COUNT) continue;
+      if (progress.step > build.layout.stepCount) continue;
       const boxes: Box[] = [];
       for (const piece of build.pendingPieces(progress.step)) {
         const local = piece.outline();
         if (local) boxes.push(build.frame.worldBox(local));
       }
-      if (progress.step === STEP_COUNT) {
-        // the tent has no cells: outline the platform
-        boxes.push(build.frame.worldBox({ uMin: 0, uMax: 4, vMin: 0, vMax: 4, yMin: FLOOR_HEIGHT, yMax: FLOOR_HEIGHT }));
+      if (progress.step === build.layout.stepCount) {
+        // the tent has no cells: outline the platform floor
+        const { footprint: f, floorHeight } = build.layout.dims;
+        boxes.push(build.frame.worldBox({ uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: floorHeight, yMax: floorHeight }));
       }
       for (const player of players) for (const box of boxes) this.drawBox(player, box, Particles.WHITE);
     }

@@ -1,10 +1,11 @@
 // /scriptevent test commands (operators only): scoutcamp:kit | plan | skip | reset | status
 import { ItemStack, PlayerPermissionLevel, system, type Player } from "@minecraft/server";
+import type { Build } from "../build.js";
+import { Safe } from "../helpers/safe.js";
+import { Keys, Text } from "../helpers/text.js";
+import { Items, ScriptEvents } from "../ids.js";
+import { store } from "../store.js";
 import { carry } from "./carry.js";
-import { Items, ScriptEvents } from "../util/ids.js";
-import { store, type Build } from "../domain/store.js";
-import { Safe } from "../util/safe.js";
-import { Text, Keys } from "../util/text.js";
 
 const NEAR = 32;
 

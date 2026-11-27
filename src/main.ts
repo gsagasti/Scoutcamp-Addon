@@ -1,34 +1,34 @@
 // Entry point. Nothing touches the world at module level: everything starts once the world has loaded.
 import { ItemStack, system, world } from "@minecraft/server";
+import { Safe } from "./helpers/safe.js";
+import { Keys, Text } from "./helpers/text.js";
+import { Items, Props } from "./ids.js";
+import { store } from "./store.js";
 import { breaking } from "./systems/breaking.js";
 import { builder } from "./systems/builder.js";
 import { carry } from "./systems/carry.js";
 import { debug } from "./systems/debug.js";
 import { hud } from "./systems/hud.js";
-import { Items, Props } from "./util/ids.js";
 import { preview } from "./systems/preview.js";
-import { store } from "./domain/store.js";
-import { tent } from "./systems/tent.js";
-import { Safe } from "./util/safe.js";
-import { Text, Keys } from "./util/text.js";
+import { takedown } from "./systems/takedown.js";
 
 export class ScoutcampAddon {
   private started = false;
 
-  // Wires every module to the world once it is loaded, and hands the plan to first-time players
+  // Wires every system to the world once it is loaded, and hands the plan to first-time players
   start(): void {
-    world.afterEvents.worldLoad.subscribe(() => this.startModules());
+    world.afterEvents.worldLoad.subscribe(() => this.startSystems());
     world.afterEvents.playerSpawn.subscribe((ev) => {
       if (ev.initialSpawn) this.welcome(ev.player.id);
     });
   }
 
-  private startModules(): void {
+  private startSystems(): void {
     if (this.started) return;
     this.started = true;
     Safe.guarded("store.load", () => store.load());
-    for (const [name, module] of Object.entries({ carry, builder, preview, hud, breaking, tent, debug })) {
-      Safe.guarded(`${name}.start`, () => module.start());
+    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, debug })) {
+      Safe.guarded(`${name}.start`, () => sys.start());
     }
     console.log("[scoutcamp] started");
   }

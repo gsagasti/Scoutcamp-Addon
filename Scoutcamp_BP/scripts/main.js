@@ -1,265 +1,12 @@
 // src/main.ts
 import { ItemStack as ItemStack4, system as system7, world as world8 } from "@minecraft/server";
 
-// src/systems/breaking.ts
-import { world as world4 } from "@minecraft/server";
-
-// src/systems/hud.ts
-import { system as system3, world as world3 } from "@minecraft/server";
-
-// src/util/config.ts
-var Config = {
-  // Aiming
-  USE_RAY_MAX_DISTANCE: 6,
-  // how far the aim point is searched when using an item
-  PICK_MAX_DISTANCE: 3,
-  // a pending piece must be within this distance of the aim ray
-  PREVIEW_RAY_MAX_DISTANCE: 8,
-  // Intervals
-  PREVIEW_INTERVAL_TICKS: 4,
-  HUD_INTERVAL_TICKS: 10,
-  MARKS_INTERVAL_TICKS: 10,
-  CARRY_INTERVAL_TICKS: 4,
-  AUDIT_INTERVAL_TICKS: 40,
-  // Ranges
-  HUD_RANGE: 16,
-  // action bar shows the nearest unfinished build within this distance
-  MARKS_RANGE: 24,
-  // pending pieces are outlined for players within this distance
-  OUTLINE_STEP: 0.5,
-  // distance between particles along an outline edge
-  // Materials
-  NAILS_PER_BOARD: 3,
-  HAMMER_USES: 64,
-  MAX_UNFINISHED_BUILDS_PER_PLAYER: 1,
-  // Carry
-  CARRY_SLOWNESS_AMPLIFIER: 0,
-  // Plan B for the ladder (section 11 of the spec): when true, using a vanilla ladder item near a marked
-  // ladder cell makes the script place the ladder block itself, facing the post.
-  LADDER_PLAN_B: false,
-  // Fall safety: the floor must stay at or below this height above ground (spec: < 3 blocks)
-  MAX_FLOOR_HEIGHT: 3
-};
-
-// src/util/ids.ts
-var Blocks = {
-  STAKE: "scoutcamp:plan_stake",
-  POST: "scoutcamp:post",
-  DECK: "scoutcamp:deck",
-  LADDER: "minecraft:ladder"
-};
-var BlockStates = {
-  PART: "scoutcamp:part",
-  // post: "buried" | "middle"
-  JOINT: "scoutcamp:joint",
-  // deck: "none" | "vneg" | "vpos" — post tip present, notch facing the outer side in v
-  BEAM: "scoutcamp:beam",
-  LASHED: "scoutcamp:lashed",
-  JOIST: "scoutcamp:joist",
-  // "none" | "center" | "offset"
-  PLANKS: "scoutcamp:planks",
-  // bitmask 0..3 (1 = board A, 2 = board B)
-  NAILED: "scoutcamp:nailed",
-  // bitmask 0..3
-  FACING: "scoutcamp:facing"
-};
-var Items = {
-  PLAN: "scoutcamp:tent_plan",
-  LONG_LOG: "scoutcamp:long_log",
-  JOIST: "scoutcamp:joist",
-  BOARD: "scoutcamp:board",
-  ROPE: "scoutcamp:rope",
-  NAIL: "scoutcamp:nail",
-  HAMMER: "scoutcamp:hammer",
-  ROLLED_TENT: "scoutcamp:rolled_tent",
-  LADDER: "minecraft:ladder"
-};
-var Entities = {
-  GROUND_LOG: "scoutcamp:ground_log",
-  TENT: "scoutcamp:tent"
-};
-var Particles = {
-  WHITE: "scoutcamp:mark_white",
-  GREEN: "scoutcamp:mark_green",
-  RED: "scoutcamp:mark_red"
-};
-var Sounds = {
-  PLACE_WOOD: { id: "dig.wood", pitch: 1 },
-  PLACE_BOARD: { id: "dig.wood", pitch: 1.3 },
-  LOG_HANDLE: { id: "hit.wood", pitch: 0.6 },
-  LASH: { id: "leashknot.place", pitch: 1 },
-  NAIL: { id: "random.anvil_use", pitch: 1.2 },
-  STEP_DONE: { id: "random.orb", pitch: 1 },
-  TENT_DONE: { id: "random.levelup", pitch: 1 },
-  DENIED: { id: "random.click", pitch: 0.5 },
-  TOOL_BREAK: { id: "random.break", pitch: 1 }
-};
-var Props = {
-  BUILD_IDS: "scoutcamp:builds",
-  BUILD_PREFIX: "scoutcamp:build:",
-  NEXT_ID: "scoutcamp:next_id",
-  PLAYER_GOT_PLAN: "scoutcamp:got_plan",
-  PLAYER_CARRY_SLOT: "scoutcamp:carry_slot"
-};
-var ScriptEvents = {
-  KIT: "scoutcamp:kit",
-  PLAN: "scoutcamp:plan",
-  SKIP: "scoutcamp:skip",
-  RESET: "scoutcamp:reset",
-  STATUS: "scoutcamp:status"
-};
-
-// src/domain/layout.ts
-var FACINGS = ["north", "east", "south", "west"];
-var STEP_COUNT = 10;
-var STEP_ITEM = {
-  1: Items.PLAN,
-  2: void 0,
-  3: Items.LONG_LOG,
-  4: Items.LONG_LOG,
-  5: Items.ROPE,
-  6: Items.JOIST,
-  7: Items.LADDER,
-  8: Items.BOARD,
-  9: Items.HAMMER,
-  10: Items.ROLLED_TENT
-};
-var CORNERS = [
-  { u: 0, v: 0 },
-  { u: 3, v: 0 },
-  { u: 0, v: 3 },
-  { u: 3, v: 3 }
-];
-var STAKE_CELL = { u: 1, v: -1, y: 0 };
-var LADDER_U = -1;
-var LADDER_V = 0;
-var DECK_Y = 2;
-var VOLUME = { uMin: -1, uMax: 3, vMin: -1, vMax: 3, yMin: -1, yMax: 5 };
-var FOOTPRINT = { uMin: 0, uMax: 3, vMin: 0, vMax: 3 };
-var PX = { BEAM_BOTTOM: 1, BEAM_TOP: 7, JOIST_TOP: 12, BOARD_TOP: 16, NAIL_TOP: 17 };
-var FLOOR_HEIGHT = DECK_Y + PX.BOARD_TOP / 16;
-function range(a, b) {
-  const out = [];
-  for (let i = a; i <= b; i++) out.push(i);
-  return out;
-}
-var AXES = {
-  north: { forward: { x: 0, z: -1 }, right: { x: 1, z: 0 } },
-  east: { forward: { x: 1, z: 0 }, right: { x: 0, z: 1 } },
-  south: { forward: { x: 0, z: 1 }, right: { x: -1, z: 0 } },
-  west: { forward: { x: -1, z: 0 }, right: { x: 0, z: -1 } }
-};
-function facingFromYaw(yaw) {
-  let a = yaw % 360;
-  if (a < -180) a += 360;
-  if (a > 180) a -= 360;
-  if (a >= -45 && a < 45) return "south";
-  if (a >= 45 && a < 135) return "west";
-  if (a >= -135 && a < -45) return "east";
-  return "north";
-}
-function yawOfFacing(f) {
-  switch (f) {
-    case "south":
-      return 0;
-    case "west":
-      return 90;
-    case "north":
-      return 180;
-    case "east":
-      return -90;
-  }
-}
-function isFacing(v) {
-  return typeof v === "string" && FACINGS.includes(v);
-}
-var Frame = class {
-  constructor(origin, facing) {
-    this.origin = origin;
-    this.facing = facing;
-  }
-  // Integer world cell for an integer local cell
-  cell(c) {
-    const a = AXES[this.facing];
-    const du = c.u - STAKE_CELL.u;
-    const dv = c.v - STAKE_CELL.v;
-    return {
-      x: this.origin.x + du * a.right.x + dv * a.forward.x,
-      y: this.origin.y + c.y,
-      z: this.origin.z + du * a.right.z + dv * a.forward.z
-    };
-  }
-  // Fractional world point for a fractional local point. Local cell c spans [c, c+1) and maps to world cell
-  // w = origin + s*(c - stake) spanning [w, w+1); along an axis with sign s = -1 the fraction flips, which is
-  // the same as adding 1 to s*(l - stake).
-  point(p) {
-    const a = AXES[this.facing];
-    const du = p.u - STAKE_CELL.u;
-    const dv = p.v - STAKE_CELL.v;
-    const sx = a.right.x + a.forward.x;
-    const sz = a.right.z + a.forward.z;
-    const fx = a.right.x * du + a.forward.x * dv;
-    const fz = a.right.z * du + a.forward.z * dv;
-    return {
-      x: this.origin.x + fx + (sx < 0 ? 1 : 0),
-      y: this.origin.y + p.y,
-      z: this.origin.z + fz + (sz < 0 ? 1 : 0)
-    };
-  }
-  // Fractional local coordinates of a world point (inverse of point())
-  localOf(w) {
-    const a = AXES[this.facing];
-    const sx = a.right.x + a.forward.x;
-    const sz = a.right.z + a.forward.z;
-    const lx = sx * (w.x - this.origin.x - (sx < 0 ? 1 : 0));
-    const lz = sz * (w.z - this.origin.z - (sz < 0 ? 1 : 0));
-    const du = a.right.x !== 0 ? lx : lz;
-    const dv = a.forward.x !== 0 ? lx : lz;
-    return { u: STAKE_CELL.u + du, v: STAKE_CELL.v + dv, y: w.y - this.origin.y };
-  }
-  // Axis-aligned world box (inclusive integer cells) of the validation volume
-  volumeBox() {
-    const a = this.cell({ u: VOLUME.uMin, v: VOLUME.vMin, y: VOLUME.yMin });
-    const b = this.cell({ u: VOLUME.uMax, v: VOLUME.vMax, y: VOLUME.yMax });
-    return {
-      min: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), z: Math.min(a.z, b.z) },
-      max: { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y), z: Math.max(a.z, b.z) }
-    };
-  }
-  // World-space box of a fractional local box (handles axis flips)
-  worldBox(b) {
-    const a = this.point({ u: b.uMin, v: b.vMin, y: b.yMin });
-    const c = this.point({ u: b.uMax, v: b.vMax, y: b.yMax });
-    return {
-      min: { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), z: Math.min(a.z, c.z) },
-      max: { x: Math.max(a.x, c.x), y: Math.max(a.y, c.y), z: Math.max(a.z, c.z) }
-    };
-  }
-  // Center of the platform at a given local y
-  platformCenter(y) {
-    return this.point({ u: 2, v: 2, y });
-  }
-};
-function boxesOverlap(a, b) {
-  return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
-}
-
-// src/domain/pieces.ts
-import { BlockPermutation, ItemStack as ItemStack2, LiquidType } from "@minecraft/server";
-
-// src/systems/carry.ts
-import {
-  ItemLockMode,
-  ItemStack,
-  system as system2,
-  world as world2
-} from "@minecraft/server";
-
-// src/util/safe.ts
+// src/helpers/safe.ts
 import {
   world,
   system,
-  EquipmentSlot
+  EquipmentSlot,
+  ItemStack
 } from "@minecraft/server";
 var Vec = class {
   static floor(v) {
@@ -271,8 +18,14 @@ var Vec = class {
   static distance(a, b) {
     return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   }
-  static center(p) {
-    return { x: p.x + 0.5, y: p.y + 0.5, z: p.z + 0.5 };
+  // Integers from a to b, both included
+  static range(a, b) {
+    const out = [];
+    for (let i = a; i <= b; i++) out.push(i);
+    return out;
+  }
+  static boxesOverlap(a, b) {
+    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
   }
 };
 var Safe = class _Safe {
@@ -351,6 +104,16 @@ var Safe = class _Safe {
       return false;
     }
   }
+  // Drops an item stack into the world
+  static spawnItem(dimension, itemId, amount, at) {
+    try {
+      dimension.spawnItem(new ItemStack(itemId, amount), at);
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] spawnItem ${itemId}: ${String(e)}`);
+      return false;
+    }
+  }
   static json(text) {
     try {
       return JSON.parse(text);
@@ -386,17 +149,84 @@ var Safe = class _Safe {
   }
 };
 
-// src/util/text.ts
+// src/ids.ts
+var Blocks = {
+  STAKE: "scoutcamp:plan_stake",
+  POST: "scoutcamp:post",
+  DECK: "scoutcamp:deck",
+  LADDER: "minecraft:ladder"
+};
+var BlockStates = {
+  PART: "scoutcamp:part",
+  // post: "buried" | "middle"
+  JOINT: "scoutcamp:joint",
+  // deck: "none" | "vneg" | "vpos" — post tip present, notch facing the outer side in v
+  BEAM: "scoutcamp:beam",
+  LASHED: "scoutcamp:lashed",
+  JOIST: "scoutcamp:joist",
+  // "none" | "center" | "offset"
+  PLANKS: "scoutcamp:planks",
+  // bitmask 0..3 (1 = board A, 2 = board B)
+  NAILED: "scoutcamp:nailed",
+  // bitmask 0..3
+  FACING: "scoutcamp:facing"
+};
+var Items = {
+  PLAN: "scoutcamp:tent_plan",
+  LONG_LOG: "scoutcamp:long_log",
+  JOIST: "scoutcamp:joist",
+  BOARD: "scoutcamp:board",
+  ROPE: "scoutcamp:rope",
+  NAIL: "scoutcamp:nail",
+  HAMMER: "scoutcamp:hammer",
+  ROLLED_TENT: "scoutcamp:rolled_tent",
+  LADDER: "minecraft:ladder"
+};
+var Entities = {
+  GROUND_LOG: "scoutcamp:ground_log",
+  TENT: "scoutcamp:tent"
+};
+var Particles = {
+  WHITE: "scoutcamp:mark_white",
+  GREEN: "scoutcamp:mark_green",
+  RED: "scoutcamp:mark_red"
+};
+var Sounds = {
+  PLACE_WOOD: { id: "dig.wood", pitch: 1 },
+  PLACE_BOARD: { id: "dig.wood", pitch: 1.3 },
+  LOG_HANDLE: { id: "hit.wood", pitch: 0.6 },
+  LASH: { id: "leashknot.place", pitch: 1 },
+  NAIL: { id: "random.anvil_use", pitch: 1.2 },
+  STEP_DONE: { id: "random.orb", pitch: 1 },
+  TENT_DONE: { id: "random.levelup", pitch: 1 },
+  DENIED: { id: "random.click", pitch: 0.5 },
+  TOOL_BREAK: { id: "random.break", pitch: 1 }
+};
+var Props = {
+  BUILD_IDS: "scoutcamp:builds",
+  BUILD_PREFIX: "scoutcamp:build:",
+  NEXT_ID: "scoutcamp:next_id",
+  PLAYER_GOT_PLAN: "scoutcamp:got_plan",
+  PLAYER_CARRY_SLOT: "scoutcamp:carry_slot"
+};
+var ScriptEvents = {
+  KIT: "scoutcamp:kit",
+  PLAN: "scoutcamp:plan",
+  SKIP: "scoutcamp:skip",
+  RESET: "scoutcamp:reset",
+  STATUS: "scoutcamp:status"
+};
+
+// src/helpers/text.ts
 var Keys = {
-  // Action bar
+  // Action bar. Step texts belong to a construction: scoutcamp.<layout>.bar.step<N> (%s = count on counted steps)
   BAR_PREVIEW_OK: "scoutcamp.bar.preview_ok",
   BAR_PREVIEW_BAD: "scoutcamp.bar.preview_bad",
   // %s reason
-  BAR_STEP: (step) => `scoutcamp.bar.step${step}`,
-  // steps 2..9 take %s = count; 1 and 10 have none
+  BAR_STEP: (layoutId, step) => `scoutcamp.${layoutId}.bar.step${step}`,
   BAR_DONE: "scoutcamp.bar.done",
-  // Step names (1..10)
-  STEP_NAME: (step) => `scoutcamp.step.${step}`,
+  // Step names: scoutcamp.<layout>.step.<N>
+  STEP_NAME: (layoutId, step) => `scoutcamp.${layoutId}.step.${step}`,
   // Titles
   TITLE_STEP_DONE: "scoutcamp.title.step_done",
   // %s step name
@@ -497,7 +327,7 @@ var Text = class _Text {
   }
 };
 
-// src/util/sound.ts
+// src/helpers/sound.ts
 var Sound = class {
   // Only this player hears it (feedback for their own action)
   static to(player, sound) {
@@ -515,7 +345,598 @@ var Sound = class {
   }
 };
 
+// src/systems/hud.ts
+import { system as system2, world as world2 } from "@minecraft/server";
+
+// src/config.ts
+var Config = {
+  // Aiming
+  USE_RAY_MAX_DISTANCE: 6,
+  // how far the aim point is searched when using an item
+  PICK_MAX_DISTANCE: 3,
+  // a pending piece must be within this distance of the aim ray
+  PREVIEW_RAY_MAX_DISTANCE: 8,
+  // Intervals
+  PREVIEW_INTERVAL_TICKS: 4,
+  HUD_INTERVAL_TICKS: 10,
+  MARKS_INTERVAL_TICKS: 10,
+  CARRY_INTERVAL_TICKS: 4,
+  AUDIT_INTERVAL_TICKS: 40,
+  // Ranges
+  HUD_RANGE: 16,
+  // action bar shows the nearest unfinished build within this distance
+  MARKS_RANGE: 24,
+  // pending pieces are outlined for players within this distance
+  OUTLINE_STEP: 0.5,
+  // distance between particles along an outline edge
+  // Materials
+  NAILS_PER_BOARD: 3,
+  HAMMER_USES: 64,
+  MAX_UNFINISHED_BUILDS_PER_PLAYER: 1,
+  // Carry
+  CARRY_SLOWNESS_AMPLIFIER: 0,
+  // Plan B for the ladder (section 11 of the spec): when true, using a vanilla ladder item near a marked
+  // ladder cell makes the script place the ladder block itself, facing the post.
+  LADDER_PLAN_B: false,
+  // Fall safety: the floor must stay at or below this height above ground (spec: < 3 blocks)
+  MAX_FLOOR_HEIGHT: 3
+};
+
+// src/systems/hud.ts
+var MAX_PARTICLES_PER_BOX = 160;
+var DONE_BAR_TICKS = 1200;
+var Hud = class {
+  completedAt = /* @__PURE__ */ new Map();
+  start() {
+    system2.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
+    system2.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
+  }
+  // ---- feedback ----
+  denied(player) {
+    Sound.to(player, Sounds.DENIED);
+  }
+  // Action bar text for a build's progress
+  barFor(build, progress) {
+    const last = build.layout.stepCount;
+    if (progress.step > last) return Text.t(Keys.BAR_DONE);
+    if (progress.step === 1 || progress.step === last) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
+    return Text.t(Keys.BAR_STEP(build.layout.id, progress.step), String(progress.done));
+  }
+  // Called after any change of a build: step completed → sound + title for everyone near; otherwise a short
+  // progress line for the player who acted
+  announceChange(build, before, actor) {
+    const after = build.progress();
+    const last = build.layout.stepCount;
+    const stepName = (step) => Text.t(Keys.STEP_NAME(build.layout.id, step));
+    if (after.step > before.step && after.step <= last) {
+      const dim = build.dimension();
+      if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
+      for (const p of this.playersNear(build, Config.HUD_RANGE)) {
+        Text.title(p, Text.t(Keys.TITLE_STEP_DONE, stepName(before.step)), Text.t(Keys.TITLE_NEXT, stepName(after.step)));
+      }
+    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= last) {
+      Text.send(actor, Text.t(Keys.MSG_PROGRESS, stepName(after.step), Text.counter(after.done, after.total)));
+    }
+  }
+  // The tent went up: fanfare, particles, final title
+  announceFinished(build, actor) {
+    this.completedAt.set(build.id, system2.currentTick);
+    const dim = build.dimension();
+    const c = build.frame.platformCenter(build.layout.dims.floorHeight + 1);
+    if (dim) {
+      Sound.at(dim, c, Sounds.TENT_DONE);
+      for (let i = 0; i < 24; i++) {
+        try {
+          dim.spawnParticle("minecraft:villager_happy", { x: c.x + (Math.random() - 0.5) * 4, y: c.y + Math.random() * 2.5, z: c.z + (Math.random() - 0.5) * 4 });
+        } catch {
+          break;
+        }
+      }
+    }
+    for (const p of this.playersNear(build, Config.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
+    if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
+  }
+  playersNear(build, range) {
+    const out = [];
+    const c = build.frame.platformCenter(1);
+    try {
+      for (const p of world2.getAllPlayers()) {
+        if (!p.isValid || p.dimension.id !== build.dimensionId) continue;
+        const l = p.location;
+        if (Math.hypot(l.x - c.x, l.y - c.y, l.z - c.z) <= range) out.push(p);
+      }
+    } catch {
+    }
+    return out;
+  }
+  // ---- particles ----
+  // Outline of an axis-aligned box drawn with particles only this player sees
+  drawBox(player, box, particle) {
+    const { min, max } = box;
+    const step = Config.OUTLINE_STEP;
+    const xs = this.axisPoints(min.x, max.x, step);
+    const ys = this.axisPoints(min.y, max.y, step);
+    const zs = this.axisPoints(min.z, max.z, step);
+    const points = [];
+    for (const x of xs) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
+    for (const y of ys) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
+    for (const z of zs) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
+    const stride = Math.max(1, Math.ceil(points.length / MAX_PARTICLES_PER_BOX));
+    for (let i = 0; i < points.length; i += stride) {
+      const p = points[i];
+      if (!p) continue;
+      try {
+        player.spawnParticle(particle, p);
+      } catch {
+        return;
+      }
+    }
+  }
+  axisPoints(a, b, step) {
+    const out = [];
+    const n = Math.max(1, Math.round((b - a) / step));
+    for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n);
+    return out;
+  }
+  // ---- intervals ----
+  updateBars() {
+    for (const player of world2.getAllPlayers()) {
+      if (!player.isValid) continue;
+      if (Safe.mainhand(player)?.typeId === Items.PLAN) continue;
+      const build = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, true);
+      if (build) {
+        Text.actionBar(player, this.barFor(build, build.progress()));
+        continue;
+      }
+      const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
+      if (done && done.data.complete) {
+        const when = this.completedAt.get(done.id);
+        if (when !== void 0 && system2.currentTick - when < DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
+      }
+    }
+  }
+  drawMarks() {
+    for (const build of store.all()) {
+      if (build.data.complete) continue;
+      const players = this.playersNear(build, Config.MARKS_RANGE);
+      if (players.length === 0) continue;
+      const progress = build.progress();
+      if (progress.step > build.layout.stepCount) continue;
+      const boxes = [];
+      for (const piece of build.pendingPieces(progress.step)) {
+        const local = piece.outline();
+        if (local) boxes.push(build.frame.worldBox(local));
+      }
+      if (progress.step === build.layout.stepCount) {
+        const { footprint: f, floorHeight } = build.layout.dims;
+        boxes.push(build.frame.worldBox({ uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: floorHeight, yMax: floorHeight }));
+      }
+      for (const player of players) for (const box of boxes) this.drawBox(player, box, Particles.WHITE);
+    }
+  }
+};
+var hud = new Hud();
+
+// src/world/frame.ts
+var Frame = class _Frame {
+  constructor(origin, facing, dims) {
+    this.origin = origin;
+    this.facing = facing;
+    this.dims = dims;
+  }
+  static FACINGS = ["north", "east", "south", "west"];
+  // World x/z of the local v (forward) and u (right) axes for each facing
+  static AXES = {
+    north: { forward: { x: 0, z: -1 }, right: { x: 1, z: 0 } },
+    east: { forward: { x: 1, z: 0 }, right: { x: 0, z: 1 } },
+    south: { forward: { x: 0, z: 1 }, right: { x: -1, z: 0 } },
+    west: { forward: { x: -1, z: 0 }, right: { x: 0, z: -1 } }
+  };
+  // Bedrock yaw: 0 = south (+z), 90 = west (-x), ±180 = north (-z), -90 = east (+x)
+  static facingFromYaw(yaw) {
+    let a = yaw % 360;
+    if (a < -180) a += 360;
+    if (a > 180) a -= 360;
+    if (a >= -45 && a < 45) return "south";
+    if (a >= 45 && a < 135) return "west";
+    if (a >= -135 && a < -45) return "east";
+    return "north";
+  }
+  // Yaw (degrees) an entity needs to look along a facing
+  static yawOf(f) {
+    switch (f) {
+      case "south":
+        return 0;
+      case "west":
+        return 90;
+      case "north":
+        return 180;
+      case "east":
+        return -90;
+    }
+  }
+  static isFacing(v) {
+    return typeof v === "string" && _Frame.FACINGS.includes(v);
+  }
+  get axes() {
+    return _Frame.AXES[this.facing];
+  }
+  // Integer world cell for an integer local cell
+  cell(c) {
+    const a = this.axes;
+    const du = c.u - this.dims.stake.u;
+    const dv = c.v - this.dims.stake.v;
+    return {
+      x: this.origin.x + du * a.right.x + dv * a.forward.x,
+      y: this.origin.y + c.y,
+      z: this.origin.z + du * a.right.z + dv * a.forward.z
+    };
+  }
+  // Fractional world point for a fractional local point. Local cell c spans [c, c+1) and maps to world cell
+  // w = origin + s*(c - stake) spanning [w, w+1); along an axis with sign s = -1 the fraction flips, which is
+  // the same as adding 1 to s*(l - stake).
+  point(p) {
+    const a = this.axes;
+    const du = p.u - this.dims.stake.u;
+    const dv = p.v - this.dims.stake.v;
+    const sx = a.right.x + a.forward.x;
+    const sz = a.right.z + a.forward.z;
+    const fx = a.right.x * du + a.forward.x * dv;
+    const fz = a.right.z * du + a.forward.z * dv;
+    return {
+      x: this.origin.x + fx + (sx < 0 ? 1 : 0),
+      y: this.origin.y + p.y,
+      z: this.origin.z + fz + (sz < 0 ? 1 : 0)
+    };
+  }
+  // Fractional local coordinates of a world point (inverse of point())
+  localOf(w) {
+    const a = this.axes;
+    const sx = a.right.x + a.forward.x;
+    const sz = a.right.z + a.forward.z;
+    const lx = sx * (w.x - this.origin.x - (sx < 0 ? 1 : 0));
+    const lz = sz * (w.z - this.origin.z - (sz < 0 ? 1 : 0));
+    const du = a.right.x !== 0 ? lx : lz;
+    const dv = a.forward.x !== 0 ? lx : lz;
+    return { u: this.dims.stake.u + du, v: this.dims.stake.v + dv, y: w.y - this.origin.y };
+  }
+  // Axis-aligned world box (inclusive integer cells) of the validation volume
+  volumeBox() {
+    const v = this.dims.volume;
+    const a = this.cell({ u: v.uMin, v: v.vMin, y: v.yMin });
+    const b = this.cell({ u: v.uMax, v: v.vMax, y: v.yMax });
+    return {
+      min: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), z: Math.min(a.z, b.z) },
+      max: { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y), z: Math.max(a.z, b.z) }
+    };
+  }
+  // World-space box of a fractional local box (handles axis flips)
+  worldBox(b) {
+    const a = this.point({ u: b.uMin, v: b.vMin, y: b.yMin });
+    const c = this.point({ u: b.uMax, v: b.vMax, y: b.yMax });
+    return {
+      min: { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), z: Math.min(a.z, c.z) },
+      max: { x: Math.max(a.x, c.x), y: Math.max(a.y, c.y), z: Math.max(a.z, c.z) }
+    };
+  }
+  // Center of the platform at a given local y
+  platformCenter(y) {
+    const f = this.dims.footprint;
+    return this.point({ u: (f.uMin + f.uMax + 1) / 2, v: (f.vMin + f.vMax + 1) / 2, y });
+  }
+};
+
+// src/build.ts
+var Build = class {
+  constructor(data, layout) {
+    this.data = data;
+    this.layout = layout;
+    this.frame = new Frame(data.origin, data.facing, layout.dims);
+    this.placedSet = new Set(data.placed);
+  }
+  frame;
+  placedSet;
+  get id() {
+    return this.data.id;
+  }
+  get dimensionId() {
+    return this.data.dimension;
+  }
+  dimension() {
+    return Safe.dimension(this.data.dimension);
+  }
+  // ---- state ----
+  isPlaced(pieceId) {
+    return this.placedSet.has(pieceId);
+  }
+  setPlaced(pieceId, on) {
+    const had = this.placedSet.has(pieceId);
+    if (on === had) return false;
+    if (on) this.placedSet.add(pieceId);
+    else this.placedSet.delete(pieceId);
+    this.data.placed = [...this.placedSet];
+    return true;
+  }
+  placedPieces() {
+    return this.layout.pieces.filter((p) => this.placedSet.has(p.id));
+  }
+  get isFinished() {
+    return this.progress().step > this.layout.stepCount;
+  }
+  // The current step is the first one with a pending piece, so removing a piece moves the build back
+  progress() {
+    for (let step = 1; step <= this.layout.stepCount; step++) {
+      const pieces = this.layout.ofStep(step);
+      const done = pieces.filter((p) => this.placedSet.has(p.id)).length;
+      if (done < pieces.length) return { step, done, total: pieces.length };
+    }
+    return { step: this.layout.stepCount + 1, done: 1, total: 1 };
+  }
+  currentStep() {
+    return this.progress().step;
+  }
+  pendingPieces(step) {
+    return this.layout.ofStep(step).filter((p) => !this.placedSet.has(p.id));
+  }
+  // The latest placed step, as the disassembly order sees it (nails count with their board)
+  highestEffectiveStep() {
+    let step = 0;
+    let kind = "stake";
+    for (const p of this.placedPieces()) {
+      if (p.effectiveStep > step) {
+        step = p.effectiveStep;
+        kind = p.kind === "nail" ? "board" : p.kind;
+      }
+    }
+    return { step, kind };
+  }
+  // Pieces (placed or not) that occupy a world cell
+  piecesAt(cell) {
+    const out = [];
+    for (const p of this.layout.pieces) {
+      for (const c of p.cells) {
+        const w = this.frame.cell(c);
+        if (w.x === cell.x && w.y === cell.y && w.z === cell.z) {
+          out.push(p);
+          break;
+        }
+      }
+    }
+    return out;
+  }
+  toJSON() {
+    return JSON.stringify(this.data);
+  }
+  // ---- operations ----
+  // Writes the piece into the world and records it. Tells the actor when the spot is blocked.
+  place(piece, actor) {
+    const before = this.progress();
+    const result = piece.canPlace(this);
+    if (result !== "ok") {
+      if (actor) {
+        Text.send(actor, Text.t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
+        hud.denied(actor);
+      }
+      return false;
+    }
+    if (!piece.write(this)) {
+      if (actor) hud.denied(actor);
+      return false;
+    }
+    this.setPlaced(piece.id, true);
+    const dim = this.dimension();
+    if (dim && piece.kind !== "tent") Sound.at(dim, this.frame.point(piece.center), piece.sound);
+    this.afterChange(before, actor);
+    return true;
+  }
+  // Removes a placed piece (and whatever comes off with it), returns the material, re-evaluates the step.
+  // Removing the stake cancels the whole build.
+  remove(piece, actor) {
+    const before = this.progress();
+    if (piece === this.layout.stake) {
+      this.cancel(actor);
+      return;
+    }
+    for (const p of piece.removedWith(this)) {
+      p.erase(this);
+      this.setPlaced(p.id, false);
+      p.dropReturns(this);
+    }
+    const dim = this.dimension();
+    if (dim) Sound.at(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
+    if (actor) Text.send(actor, Text.t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, Text.t(Keys.PIECE(piece.kind))));
+    this.afterChange(before, actor);
+  }
+  // The stake comes out: the plan goes back to the ground and the build is forgotten
+  cancel(actor) {
+    const stake = this.layout.stake;
+    stake.erase(this);
+    const dim = this.dimension();
+    if (dim) {
+      Safe.spawnItem(dim, Items.PLAN, 1, this.frame.point(stake.center));
+      Sound.at(dim, this.frame.point(stake.center), Sounds.PLACE_WOOD);
+    }
+    store.remove(this.id);
+    if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
+  }
+  // Debug: erase every placed piece from the world and forget the build. Also sweeps any addon block left in
+  // the build's cells and the tent entity, so a build that lost track of its pieces still comes out clean.
+  destroy() {
+    for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
+    this.layout.tent.erase(this);
+    const dim = this.dimension();
+    if (dim) {
+      for (const p of this.layout.pieces) {
+        for (const c of p.cells) {
+          const block = Safe.block(dim, this.frame.cell(c));
+          if (block && block.typeId.startsWith("scoutcamp:")) Safe.guarded("destroy.sweep", () => block.setType("minecraft:air"));
+        }
+      }
+    }
+    store.remove(this.id);
+  }
+  // Compares the saved state with the world (spec section 12). Holes and ladders are counted from the world,
+  // other missing pieces are given up as lost. Unreadable cells leave the build untouched.
+  syncWithWorld(actor) {
+    const before = this.progress();
+    let changed = false;
+    for (const piece of this.layout.pieces) {
+      if (piece === this.layout.stake && this.data.complete) continue;
+      const intact = piece.isIntact(this);
+      if (intact === void 0) continue;
+      if (piece.countedFromWorld) {
+        if (this.setPlaced(piece.id, intact)) changed = true;
+      } else if (!intact && this.isPlaced(piece.id)) {
+        if (piece === this.layout.stake) {
+          if (piece.canPlace(this) === "ok" && piece.write(this)) continue;
+        }
+        if (piece === this.layout.tent) piece.erase(this);
+        this.setPlaced(piece.id, false);
+        changed = true;
+      }
+    }
+    if (this.placedSet.size === 0 || !this.isPlaced(this.layout.stake.id) && !this.data.complete) {
+      const dim = this.dimension();
+      if (dim) Safe.spawnItem(dim, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
+      store.remove(this.id);
+      return true;
+    }
+    if (changed) {
+      const after = this.progress();
+      if (actor && after.step === before.step && after.done > before.done) {
+        const sample = this.layout.ofStep(after.step)[0];
+        const dim = this.dimension();
+        if (sample && dim) Sound.at(dim, actor.location, sample.sound);
+      }
+      this.afterChange(before, actor);
+    }
+    return changed;
+  }
+  // Debug "skip": every pending piece of the current step goes in, no materials needed
+  forceStep(operator) {
+    const before = this.progress();
+    if (before.step > this.layout.stepCount) return 0;
+    let n = 0;
+    for (const piece of this.pendingPieces(before.step)) {
+      if (piece.force(this)) {
+        this.setPlaced(piece.id, true);
+        n++;
+      }
+    }
+    this.afterChange(before, operator);
+    return n;
+  }
+  // Shared epilogue after any change: keep the complete flag honest, persist, tell the players
+  afterChange(before, actor) {
+    const complete = this.isFinished;
+    const justFinished = complete && !this.data.complete;
+    this.data.complete = complete;
+    store.save(this);
+    if (justFinished) hud.announceFinished(this, actor);
+    else hud.announceChange(this, before, actor);
+  }
+};
+
+// src/world/deck_cell.ts
+import { BlockPermutation } from "@minecraft/server";
+var DeckPx = { BEAM_BOTTOM: 1, BEAM_TOP: 7, JOIST_TOP: 12, BOARD_TOP: 16, NAIL_TOP: 17 };
+var DeckCell = class _DeckCell {
+  constructor(joint, beam, lashed, joist, planks, nailed, facing) {
+    this.joint = joint;
+    this.beam = beam;
+    this.lashed = lashed;
+    this.joist = joist;
+    this.planks = planks;
+    this.nailed = nailed;
+    this.facing = facing;
+  }
+  static empty(facing) {
+    return new _DeckCell("none", false, false, "none", 0, 0, facing);
+  }
+  // undefined when the block is not a deck block or its states have an unexpected shape
+  static fromBlock(block, fallbackFacing) {
+    if (block.typeId !== Blocks.DECK) return void 0;
+    try {
+      const r = block.permutation.getAllStates();
+      const joint = r[BlockStates.JOINT];
+      const beam = r[BlockStates.BEAM];
+      const lashed = r[BlockStates.LASHED];
+      const joist = r[BlockStates.JOIST];
+      const planks = r[BlockStates.PLANKS];
+      const nailed = r[BlockStates.NAILED];
+      const facing = r[BlockStates.FACING];
+      if (joint !== "none" && joint !== "vneg" && joint !== "vpos") return void 0;
+      if (typeof beam !== "boolean" || typeof lashed !== "boolean") return void 0;
+      if (joist !== "none" && joist !== "center" && joist !== "offset") return void 0;
+      if (typeof planks !== "number" || typeof nailed !== "number") return void 0;
+      return new _DeckCell(joint, beam, lashed, joist, planks, nailed, Frame.isFacing(facing) ? facing : fallbackFacing);
+    } catch {
+      return void 0;
+    }
+  }
+  get isEmpty() {
+    return this.joint === "none" && !this.beam && !this.lashed && this.joist === "none" && this.planks === 0 && this.nailed === 0;
+  }
+  has(c) {
+    if (c.joint !== void 0 && this.joint !== c.joint) return false;
+    if (c.beam !== void 0 && !this.beam) return false;
+    if (c.lashed !== void 0 && !this.lashed) return false;
+    if (c.joist !== void 0 && this.joist !== c.joist) return false;
+    if (c.planksBit !== void 0 && (this.planks & c.planksBit) === 0) return false;
+    if (c.nailedBit !== void 0 && (this.nailed & c.nailedBit) === 0) return false;
+    return true;
+  }
+  add(c) {
+    if (c.joint !== void 0) this.joint = c.joint;
+    if (c.beam !== void 0) this.beam = true;
+    if (c.lashed !== void 0) this.lashed = true;
+    if (c.joist !== void 0) this.joist = c.joist;
+    if (c.planksBit !== void 0) this.planks |= c.planksBit;
+    if (c.nailedBit !== void 0) this.nailed |= c.nailedBit;
+    return this;
+  }
+  remove(c) {
+    if (c.joint !== void 0) this.joint = "none";
+    if (c.beam !== void 0) this.beam = false;
+    if (c.lashed !== void 0) this.lashed = false;
+    if (c.joist !== void 0) this.joist = "none";
+    if (c.planksBit !== void 0) this.planks &= ~c.planksBit;
+    if (c.nailedBit !== void 0) this.nailed &= ~c.nailedBit;
+    return this;
+  }
+  // Writes the cell to the world: a deck permutation, or air when nothing is left
+  applyTo(block) {
+    try {
+      if (this.isEmpty) {
+        block.setType("minecraft:air");
+        return true;
+      }
+      block.setPermutation(
+        BlockPermutation.resolve(Blocks.DECK, {
+          [BlockStates.JOINT]: this.joint,
+          [BlockStates.BEAM]: this.beam,
+          [BlockStates.LASHED]: this.lashed,
+          [BlockStates.JOIST]: this.joist,
+          [BlockStates.PLANKS]: this.planks,
+          [BlockStates.NAILED]: this.nailed,
+          [BlockStates.FACING]: this.facing
+        })
+      );
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] deck permutation: ${String(e)}`);
+      return false;
+    }
+  }
+};
+
 // src/systems/carry.ts
+import {
+  ItemLockMode,
+  ItemStack as ItemStack2,
+  system as system3,
+  world as world3
+} from "@minecraft/server";
 var SLOWNESS = "slowness";
 var SLOWNESS_TICKS = Config.CARRY_INTERVAL_TICKS * 3 + 10;
 var HOTBAR_SIZE = 9;
@@ -527,7 +948,7 @@ function isCarriedForm(item) {
   return isLongLog(item) && item.lockMode === ItemLockMode.slot;
 }
 function makeCarriedLog() {
-  const item = new ItemStack(Items.LONG_LOG, 1);
+  const item = new ItemStack2(Items.LONG_LOG, 1);
   item.lockMode = ItemLockMode.slot;
   item.keepOnDeath = true;
   return item;
@@ -572,7 +993,7 @@ var Carry = class {
   start() {
     if (this.started) return;
     this.started = true;
-    world2.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
+    world3.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
       Safe.guarded("carry.interact", () => {
         if (ev.target.typeId !== Entities.GROUND_LOG) return;
         ev.cancel = true;
@@ -581,22 +1002,22 @@ var Carry = class {
         Safe.defer("carry.pickUp", () => this.pickUp(playerId, entityId));
       });
     });
-    world2.afterEvents.entityDie.subscribe(
+    world3.afterEvents.entityDie.subscribe(
       (ev) => {
         Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id));
       },
       { entityTypes: ["minecraft:player"] }
     );
-    world2.afterEvents.playerSpawn.subscribe((ev) => {
+    world3.afterEvents.playerSpawn.subscribe((ev) => {
       if (!ev.initialSpawn) return;
       Safe.guarded("carry.spawn", () => this.revalidate(ev.player));
     });
-    world2.afterEvents.playerLeave.subscribe((ev) => {
+    world3.afterEvents.playerLeave.subscribe((ev) => {
       this.slots.delete(ev.playerId);
     });
-    system2.runInterval(() => Safe.guarded("carry.tick", () => this.tick()), Config.CARRY_INTERVAL_TICKS);
+    system3.runInterval(() => Safe.guarded("carry.tick", () => this.tick()), Config.CARRY_INTERVAL_TICKS);
     Safe.guarded("carry.start", () => {
-      for (const p of world2.getAllPlayers()) this.revalidate(p);
+      for (const p of world3.getAllPlayers()) this.revalidate(p);
     });
   }
   // True only when the selected slot really holds the locked log (the map alone is not trusted).
@@ -794,7 +1215,7 @@ var Carry = class {
   tick() {
     let players;
     try {
-      players = world2.getAllPlayers();
+      players = world3.getAllPlayers();
     } catch {
       return;
     }
@@ -905,122 +1326,9 @@ var Carry = class {
 };
 var carry = new Carry();
 
-// src/domain/pieces.ts
-function isFreeCell(block) {
-  try {
-    if (block.isAir) return true;
-    if (block.isLiquid) return false;
-    if (block.typeId.startsWith("scoutcamp:")) return false;
-    return block.canBeDestroyedByLiquidSpread(LiquidType.Water);
-  } catch {
-    return false;
-  }
-}
-function setAir(block) {
-  try {
-    block.setType("minecraft:air");
-    return true;
-  } catch (e) {
-    console.warn(`[scoutcamp] setAir: ${String(e)}`);
-    return false;
-  }
-}
-function spawnItemAt(dim, itemId, amount, at) {
-  try {
-    dim.spawnItem(new ItemStack2(itemId, amount), at);
-    return true;
-  } catch (e) {
-    console.warn(`[scoutcamp] spawnItem ${itemId}: ${String(e)}`);
-    return false;
-  }
-}
-var DeckCell = class _DeckCell {
-  constructor(joint, beam, lashed, joist, planks, nailed, facing) {
-    this.joint = joint;
-    this.beam = beam;
-    this.lashed = lashed;
-    this.joist = joist;
-    this.planks = planks;
-    this.nailed = nailed;
-    this.facing = facing;
-  }
-  static empty(facing) {
-    return new _DeckCell("none", false, false, "none", 0, 0, facing);
-  }
-  // undefined when the block is not a deck block or its states have an unexpected shape
-  static fromBlock(block, fallbackFacing) {
-    if (block.typeId !== Blocks.DECK) return void 0;
-    try {
-      const r = block.permutation.getAllStates();
-      const joint = r[BlockStates.JOINT];
-      const beam = r[BlockStates.BEAM];
-      const lashed = r[BlockStates.LASHED];
-      const joist = r[BlockStates.JOIST];
-      const planks = r[BlockStates.PLANKS];
-      const nailed = r[BlockStates.NAILED];
-      const facing = r[BlockStates.FACING];
-      if (joint !== "none" && joint !== "vneg" && joint !== "vpos") return void 0;
-      if (typeof beam !== "boolean" || typeof lashed !== "boolean") return void 0;
-      if (joist !== "none" && joist !== "center" && joist !== "offset") return void 0;
-      if (typeof planks !== "number" || typeof nailed !== "number") return void 0;
-      return new _DeckCell(joint, beam, lashed, joist, planks, nailed, isFacing(facing) ? facing : fallbackFacing);
-    } catch {
-      return void 0;
-    }
-  }
-  get isEmpty() {
-    return this.joint === "none" && !this.beam && !this.lashed && this.joist === "none" && this.planks === 0 && this.nailed === 0;
-  }
-  has(c) {
-    if (c.joint !== void 0 && this.joint !== c.joint) return false;
-    if (c.beam !== void 0 && !this.beam) return false;
-    if (c.lashed !== void 0 && !this.lashed) return false;
-    if (c.joist !== void 0 && this.joist !== c.joist) return false;
-    if (c.planksBit !== void 0 && (this.planks & c.planksBit) === 0) return false;
-    if (c.nailedBit !== void 0 && (this.nailed & c.nailedBit) === 0) return false;
-    return true;
-  }
-  add(c) {
-    if (c.joint !== void 0) this.joint = c.joint;
-    if (c.beam !== void 0) this.beam = true;
-    if (c.lashed !== void 0) this.lashed = true;
-    if (c.joist !== void 0) this.joist = c.joist;
-    if (c.planksBit !== void 0) this.planks |= c.planksBit;
-    if (c.nailedBit !== void 0) this.nailed |= c.nailedBit;
-    return this;
-  }
-  remove(c) {
-    if (c.joint !== void 0) this.joint = "none";
-    if (c.beam !== void 0) this.beam = false;
-    if (c.lashed !== void 0) this.lashed = false;
-    if (c.joist !== void 0) this.joist = "none";
-    if (c.planksBit !== void 0) this.planks &= ~c.planksBit;
-    if (c.nailedBit !== void 0) this.nailed &= ~c.nailedBit;
-    return this;
-  }
-  // Writes the cell to the world: a deck permutation, or air when nothing is left
-  applyTo(block) {
-    if (this.isEmpty) return setAir(block);
-    try {
-      block.setPermutation(
-        BlockPermutation.resolve(Blocks.DECK, {
-          [BlockStates.JOINT]: this.joint,
-          [BlockStates.BEAM]: this.beam,
-          [BlockStates.LASHED]: this.lashed,
-          [BlockStates.JOIST]: this.joist,
-          [BlockStates.PLANKS]: this.planks,
-          [BlockStates.NAILED]: this.nailed,
-          [BlockStates.FACING]: this.facing
-        })
-      );
-      return true;
-    } catch (e) {
-      console.warn(`[scoutcamp] deck permutation: ${String(e)}`);
-      return false;
-    }
-  }
-};
-var Piece = class {
+// src/pieces/piece.ts
+import { LiquidType } from "@minecraft/server";
+var Piece = class _Piece {
   constructor(id, step, cells, center) {
     this.id = id;
     this.step = step;
@@ -1034,6 +1342,26 @@ var Piece = class {
   countedFromWorld = false;
   // holes and ladders: the world says whether they are "placed"
   sound = Sounds.PLACE_WOOD;
+  // Air, or a plant/snow layer that water would wash away (spec: "aire o planta reemplazable")
+  static isFree(block) {
+    try {
+      if (block.isAir) return true;
+      if (block.isLiquid) return false;
+      if (block.typeId.startsWith("scoutcamp:")) return false;
+      return block.canBeDestroyedByLiquidSpread(LiquidType.Water);
+    } catch {
+      return false;
+    }
+  }
+  static setAir(block) {
+    try {
+      block.setType("minecraft:air");
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] setAir: ${String(e)}`);
+      return false;
+    }
+  }
   // Step used for the disassembly order (nails come off with their board)
   get effectiveStep() {
     return this.step;
@@ -1084,7 +1412,7 @@ var Piece = class {
   }
   cellIsFree(r, build) {
     void build;
-    return isFreeCell(r.block);
+    return _Piece.isFree(r.block);
   }
   // Writes the piece into the world. Assumes canPlace returned "ok" in this same tick.
   write(build) {
@@ -1116,48 +1444,11 @@ var Piece = class {
   dropReturns(build) {
     const dim = build.dimension();
     if (!dim || !this.returns) return;
-    spawnItemAt(dim, this.returns, 1, build.frame.point(this.center));
+    Safe.spawnItem(dim, this.returns, 1, build.frame.point(this.center));
   }
 };
-var StakePiece = class extends Piece {
-  kind = "stake";
-  returns = Items.PLAN;
-  constructor() {
-    super("stake", 1, [STAKE_CELL], { u: STAKE_CELL.u + 0.5, v: STAKE_CELL.v + 0.5, y: 0.5 });
-  }
-  writeCell(r) {
-    try {
-      r.block.setType(Blocks.STAKE);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  eraseCell(r) {
-    if (r.block.typeId === Blocks.STAKE) setAir(r.block);
-  }
-  cellIsIntact(r) {
-    return r.block.typeId === Blocks.STAKE;
-  }
-};
-var HolePiece = class extends Piece {
-  kind = "hole";
-  countedFromWorld = true;
-  constructor(index, corner) {
-    super(`hole_${index}`, 2, [{ u: corner.u, v: corner.v, y: -1 }], { u: corner.u + 0.5, v: corner.v + 0.5, y: -0.5 });
-  }
-  force(build) {
-    return this.write(build);
-  }
-  writeCell(r) {
-    return setAir(r.block);
-  }
-  eraseCell() {
-  }
-  cellIsIntact(r) {
-    return r.block.isAir || r.block.typeId === Blocks.POST;
-  }
-};
+
+// src/pieces/deck_piece.ts
 var DeckPiece = class extends Piece {
   constructor(id, step, cells, center, deck) {
     super(id, step, cells, center);
@@ -1169,7 +1460,7 @@ var DeckPiece = class extends Piece {
   cellIsFree(r, build) {
     const cell = this.deckCell(r, build);
     if (cell) return !cell.has(this.deck);
-    return isFreeCell(r.block);
+    return Piece.isFree(r.block);
   }
   writeCell(r, build) {
     const cell = this.deckCell(r, build) ?? DeckCell.empty(build.data.facing);
@@ -1184,6 +1475,8 @@ var DeckPiece = class extends Piece {
     return cell !== void 0 && cell.has(this.deck);
   }
 };
+
+// src/pieces/log_piece.ts
 var LogPiece = class extends DeckPiece {
   consumes = Items.LONG_LOG;
   returns = Items.LONG_LOG;
@@ -1191,49 +1484,21 @@ var LogPiece = class extends DeckPiece {
     const dim = build.dimension();
     if (!dim) return;
     const at = build.frame.point(this.center);
-    carry.spawnGroundLog(dim, { x: at.x, y: Math.floor(at.y) + 0.1, z: at.z }, yawOfFacing(build.data.facing) + this.dropYawOffset);
+    carry.spawnGroundLog(dim, { x: at.x, y: Math.floor(at.y) + 0.1, z: at.z }, Frame.yawOf(build.data.facing) + this.dropYawOffset);
   }
 };
-var PostPiece = class extends LogPiece {
-  kind = "post";
-  constructor(index, corner) {
-    super(
-      `post_${index}`,
-      3,
-      range(-1, DECK_Y).map((y) => ({ u: corner.u, v: corner.v, y })),
-      { u: corner.u + 0.5, v: corner.v + 0.5, y: 1 },
-      { joint: corner.v === 0 ? "vneg" : "vpos" }
-      // the notch faces away from the platform
-    );
-  }
-  get dropYawOffset() {
-    return 0;
-  }
-  cellIsFree(r, build) {
-    return r.local.y < DECK_Y ? isFreeCell(r.block) : super.cellIsFree(r, build);
-  }
-  writeCell(r, build) {
-    if (r.local.y >= DECK_Y) return super.writeCell(r, build);
-    try {
-      r.block.setPermutation(BlockPermutation.resolve(Blocks.POST, { [BlockStates.PART]: r.local.y < 0 ? "buried" : "middle" }));
-      return true;
-    } catch (e) {
-      console.warn(`[scoutcamp] post permutation: ${String(e)}`);
-      return false;
-    }
-  }
-  eraseCell(r, build) {
-    if (r.local.y >= DECK_Y) super.eraseCell(r, build);
-    else if (r.block.typeId === Blocks.POST) setAir(r.block);
-  }
-  cellIsIntact(r, build) {
-    return r.local.y >= DECK_Y ? super.cellIsIntact(r, build) : r.block.typeId === Blocks.POST;
-  }
-};
+
+// src/pieces/beam.ts
 var BeamPiece = class extends LogPiece {
   kind = "beam";
-  constructor(v) {
-    super(`beam_v${v}`, 4, range(0, 3).map((u) => ({ u, v, y: DECK_Y })), { u: 2, v: v + 0.5, y: DECK_Y + 0.25 }, { beam: true });
+  constructor(v, uMin, uMax, deckY) {
+    super(
+      `beam_v${v}`,
+      4,
+      Vec.range(uMin, uMax).map((u) => ({ u, v, y: deckY })),
+      { u: (uMin + uMax + 1) / 2, v: v + 0.5, y: deckY + 0.25 },
+      { beam: true }
+    );
   }
   get dropYawOffset() {
     return 90;
@@ -1241,45 +1506,93 @@ var BeamPiece = class extends LogPiece {
   outline() {
     const b = super.outline();
     if (!b) return void 0;
-    return { ...b, vMin: b.vMin + 5 / 16, vMax: b.vMax - 5 / 16, yMin: b.yMin + PX.BEAM_BOTTOM / 16, yMax: b.yMin + PX.BEAM_TOP / 16 };
+    return { ...b, vMin: b.vMin + 5 / 16, vMax: b.vMax - 5 / 16, yMin: b.yMin + DeckPx.BEAM_BOTTOM / 16, yMax: b.yMin + DeckPx.BEAM_TOP / 16 };
   }
 };
-var LashPiece = class extends DeckPiece {
-  kind = "lash";
-  consumes = Items.ROPE;
-  returns = Items.ROPE;
-  sound = Sounds.LASH;
-  constructor(index, corner) {
-    super(`lash_${index}`, 5, [{ u: corner.u, v: corner.v, y: DECK_Y }], { u: corner.u + 0.5, v: corner.v + 0.5, y: DECK_Y + 0.25 }, { lashed: true });
+
+// src/pieces/board.ts
+function boardBox(cells, half, topPx) {
+  const first = cells[0];
+  const last = cells[cells.length - 1];
+  if (!first || !last) return void 0;
+  const vMin = first.v + (half === "a" ? 0 : 0.5);
+  return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
+}
+var BoardPiece = class extends DeckPiece {
+  constructor(v, half, uMin, uMax, deckY) {
+    super(
+      `board_v${v}_${half}`,
+      8,
+      Vec.range(uMin, uMax).map((u) => ({ u, v, y: deckY })),
+      { u: (uMin + uMax + 1) / 2, v: v + (half === "a" ? 0.25 : 0.75), y: deckY + 0.8 },
+      { planksBit: half === "a" ? 1 : 2 }
+    );
+    this.v = v;
+    this.half = half;
+  }
+  kind = "board";
+  consumes = Items.BOARD;
+  returns = Items.BOARD;
+  sound = Sounds.PLACE_BOARD;
+  get nailId() {
+    return `nail_v${this.v}_${this.half}`;
+  }
+  // Its nails come off with it (and are lost)
+  removedWith(build) {
+    const nail = build.layout.byId(this.nailId);
+    return nail && build.isPlaced(nail.id) ? [nail, this] : [this];
   }
   outline() {
-    const b = super.outline();
-    if (!b) return void 0;
-    const in3 = 3 / 16;
-    return { uMin: b.uMin + in3, uMax: b.uMax - in3, vMin: b.vMin + in3, vMax: b.vMax - in3, yMin: b.yMin, yMax: b.yMin + 0.5 };
+    return boardBox(this.cells, this.half, DeckPx.BOARD_TOP);
   }
 };
+
+// src/pieces/hole.ts
+var HolePiece = class extends Piece {
+  kind = "hole";
+  countedFromWorld = true;
+  constructor(index, corner) {
+    super(`hole_${index}`, 2, [{ u: corner.u, v: corner.v, y: -1 }], { u: corner.u + 0.5, v: corner.v + 0.5, y: -0.5 });
+  }
+  force(build) {
+    return this.write(build);
+  }
+  writeCell(r) {
+    return Piece.setAir(r.block);
+  }
+  eraseCell() {
+  }
+  cellIsIntact(r) {
+    return r.block.isAir || r.block.typeId === Blocks.POST;
+  }
+};
+
+// src/pieces/joist.ts
 var JoistPiece = class extends DeckPiece {
   kind = "joist";
   consumes = Items.JOIST;
   returns = Items.JOIST;
-  constructor(u, state, centerU) {
-    super(`joist_u${u}`, 6, range(0, 3).map((v) => ({ u, v, y: DECK_Y })), { u: centerU, v: 2, y: DECK_Y + 0.6 }, { joist: state });
+  constructor(u, state, vMin, vMax, deckY) {
+    const centerU = u + 0.5 + (state === "offset" ? 0.5 : 0);
+    super(`joist_u${u}`, 6, Vec.range(vMin, vMax).map((v) => ({ u, v, y: deckY })), { u: centerU, v: (vMin + vMax + 1) / 2, y: deckY + 0.6 }, { joist: state });
   }
   outline() {
     const b = super.outline();
     if (!b) return void 0;
     const offset = this.deck.joist === "offset" ? 0.5 : 0;
-    return { ...b, uMin: b.uMin + 6 / 16 + offset, uMax: b.uMax - 6 / 16 + offset, yMin: b.yMin + PX.BEAM_TOP / 16, yMax: b.yMin + PX.JOIST_TOP / 16 };
+    return { ...b, uMin: b.uMin + 6 / 16 + offset, uMax: b.uMax - 6 / 16 + offset, yMin: b.yMin + DeckPx.BEAM_TOP / 16, yMax: b.yMin + DeckPx.JOIST_TOP / 16 };
   }
 };
+
+// src/pieces/ladder.ts
+import { BlockPermutation as BlockPermutation2 } from "@minecraft/server";
 var LadderPiece = class _LadderPiece extends Piece {
   kind = "ladder";
   consumes = Items.LADDER;
   returns = Items.LADDER;
   countedFromWorld = true;
-  constructor(y) {
-    super(`ladder_${y}`, 7, [{ u: LADDER_U, v: LADDER_V, y }], { u: LADDER_U + 0.5, v: LADDER_V + 0.5, y: y + 0.5 });
+  constructor(u, v, y) {
+    super(`ladder_${y}`, 7, [{ u, v, y }], { u: u + 0.5, v: v + 0.5, y: y + 0.5 });
   }
   // Vanilla ladder state facing_direction: 2 north, 3 south, 4 west, 5 east = the direction its front faces.
   // The ladder leans on the post at +u, so it faces -u.
@@ -1297,7 +1610,7 @@ var LadderPiece = class _LadderPiece extends Piece {
   }
   writeCell(r, build) {
     try {
-      r.block.setPermutation(BlockPermutation.resolve(Blocks.LADDER, { facing_direction: _LadderPiece.facingDirection(build.data.facing) }));
+      r.block.setPermutation(BlockPermutation2.resolve(Blocks.LADDER, { facing_direction: _LadderPiece.facingDirection(build.data.facing) }));
       return true;
     } catch (e) {
       console.warn(`[scoutcamp] ladder: ${String(e)}`);
@@ -1305,39 +1618,40 @@ var LadderPiece = class _LadderPiece extends Piece {
     }
   }
   eraseCell(r) {
-    if (r.block.typeId === Blocks.LADDER) setAir(r.block);
+    if (r.block.typeId === Blocks.LADDER) Piece.setAir(r.block);
   }
   cellIsIntact(r) {
     return r.block.typeId === Blocks.LADDER;
   }
 };
-var BoardPiece = class extends DeckPiece {
-  constructor(v, half) {
-    const bit = half === "a" ? 1 : 2;
-    super(`board_v${v}_${half}`, 8, range(0, 3).map((u) => ({ u, v, y: DECK_Y })), { u: 2, v: v + (half === "a" ? 0.25 : 0.75), y: DECK_Y + 0.8 }, { planksBit: bit });
-    this.v = v;
-    this.half = half;
-  }
-  kind = "board";
-  consumes = Items.BOARD;
-  returns = Items.BOARD;
-  sound = Sounds.PLACE_BOARD;
-  get nailId() {
-    return `nail_v${this.v}_${this.half}`;
-  }
-  // Its nails come off with it (and are lost)
-  removedWith(build) {
-    const nail = build.layout.byId(this.nailId);
-    return nail && build.isPlaced(nail.id) ? [nail, this] : [this];
+
+// src/pieces/lash.ts
+var LashPiece = class extends DeckPiece {
+  kind = "lash";
+  consumes = Items.ROPE;
+  returns = Items.ROPE;
+  sound = Sounds.LASH;
+  constructor(index, corner, deckY) {
+    super(`lash_${index}`, 5, [{ u: corner.u, v: corner.v, y: deckY }], { u: corner.u + 0.5, v: corner.v + 0.5, y: deckY + 0.25 }, { lashed: true });
   }
   outline() {
-    return boardBox(this.cells, this.half, PX.BOARD_TOP);
+    const b = super.outline();
+    if (!b) return void 0;
+    const in3 = 3 / 16;
+    return { uMin: b.uMin + in3, uMax: b.uMax - in3, vMin: b.vMin + in3, vMax: b.vMax - in3, yMin: b.yMin, yMax: b.yMin + 0.5 };
   }
 };
+
+// src/pieces/nail.ts
 var NailPiece = class extends DeckPiece {
-  constructor(v, half) {
-    const bit = half === "a" ? 1 : 2;
-    super(`nail_v${v}_${half}`, 9, range(0, 3).map((u) => ({ u, v, y: DECK_Y })), { u: 2, v: v + (half === "a" ? 0.25 : 0.75), y: DECK_Y + 0.9 }, { nailedBit: bit });
+  constructor(v, half, uMin, uMax, deckY) {
+    super(
+      `nail_v${v}_${half}`,
+      9,
+      Vec.range(uMin, uMax).map((u) => ({ u, v, y: deckY })),
+      { u: (uMin + uMax + 1) / 2, v: v + (half === "a" ? 0.25 : 0.75), y: deckY + 0.9 },
+      { nailedBit: half === "a" ? 1 : 2 }
+    );
     this.v = v;
     this.half = half;
   }
@@ -1347,36 +1661,97 @@ var NailPiece = class extends DeckPiece {
   get boardId() {
     return `board_v${this.v}_${this.half}`;
   }
-  // For the disassembly order nails are part of their board
   get effectiveStep() {
     return 8;
   }
   outline() {
-    return boardBox(this.cells, this.half, PX.NAIL_TOP);
+    return boardBox(this.cells, this.half, DeckPx.NAIL_TOP);
   }
 };
-function boardBox(cells, half, topPx) {
-  const first = cells[0];
-  if (!first) return void 0;
-  const vMin = first.v + (half === "a" ? 0 : 0.5);
-  return { uMin: 0, uMax: 4, vMin, vMax: vMin + 0.5, yMin: first.y + PX.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
-}
+
+// src/pieces/post.ts
+import { BlockPermutation as BlockPermutation3 } from "@minecraft/server";
+var PostPiece = class extends LogPiece {
+  constructor(index, corner, deckY, notchFacesLowV) {
+    super(
+      `post_${index}`,
+      3,
+      Vec.range(-1, deckY).map((y) => ({ u: corner.u, v: corner.v, y })),
+      { u: corner.u + 0.5, v: corner.v + 0.5, y: (deckY - 1) / 2 },
+      { joint: notchFacesLowV ? "vneg" : "vpos" }
+    );
+    this.deckY = deckY;
+  }
+  kind = "post";
+  get dropYawOffset() {
+    return 0;
+  }
+  isTrunk(r) {
+    return r.local.y < this.deckY;
+  }
+  cellIsFree(r, build) {
+    return this.isTrunk(r) ? Piece.isFree(r.block) : super.cellIsFree(r, build);
+  }
+  writeCell(r, build) {
+    if (!this.isTrunk(r)) return super.writeCell(r, build);
+    try {
+      r.block.setPermutation(BlockPermutation3.resolve(Blocks.POST, { [BlockStates.PART]: r.local.y < 0 ? "buried" : "middle" }));
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] post permutation: ${String(e)}`);
+      return false;
+    }
+  }
+  eraseCell(r, build) {
+    if (!this.isTrunk(r)) super.eraseCell(r, build);
+    else if (r.block.typeId === Blocks.POST) Piece.setAir(r.block);
+  }
+  cellIsIntact(r, build) {
+    return this.isTrunk(r) ? r.block.typeId === Blocks.POST : super.cellIsIntact(r, build);
+  }
+};
+
+// src/pieces/stake.ts
+var StakePiece = class extends Piece {
+  kind = "stake";
+  returns = Items.PLAN;
+  constructor(cell) {
+    super("stake", 1, [cell], { u: cell.u + 0.5, v: cell.v + 0.5, y: cell.y + 0.5 });
+  }
+  writeCell(r) {
+    try {
+      r.block.setType(Blocks.STAKE);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  eraseCell(r) {
+    if (r.block.typeId === Blocks.STAKE) Piece.setAir(r.block);
+  }
+  cellIsIntact(r) {
+    return r.block.typeId === Blocks.STAKE;
+  }
+};
+
+// src/pieces/tent.ts
 var TentPiece = class _TentPiece extends Piece {
+  // ridge above the floor, in blocks
+  constructor(floorHeight) {
+    super("tent", 10, [], { u: 0, v: 0, y: floorHeight + 1 });
+    this.floorHeight = floorHeight;
+  }
   kind = "tent";
   consumes = Items.ROLLED_TENT;
   returns = Items.ROLLED_TENT;
   static HEIGHT = 3;
-  // ridge above the floor, in blocks
-  constructor() {
-    super("tent", 10, [], { u: 2, v: 2, y: FLOOR_HEIGHT + 1 });
-  }
   ridge(build) {
-    return build.frame.platformCenter(FLOOR_HEIGHT + _TentPiece.HEIGHT);
+    return build.frame.platformCenter(this.floorHeight + _TentPiece.HEIGHT);
   }
   // The model's ridge runs along its z axis; the build's forward yaw would align it with v, and we want it
   // along u so the open ends face the ladder side: hence the extra 90 degrees.
   yaw(build) {
-    return yawOfFacing(build.data.facing) + 90;
+    return Frame.yawOf(build.data.facing) + 90;
   }
   canPlace(build) {
     const dim = build.dimension();
@@ -1420,8 +1795,7 @@ var TentPiece = class _TentPiece extends Piece {
   }
   dropReturns(build) {
     const dim = build.dimension();
-    if (!dim) return;
-    spawnItemAt(dim, Items.ROLLED_TENT, 1, build.frame.platformCenter(FLOOR_HEIGHT + 1));
+    if (dim) Safe.spawnItem(dim, Items.ROLLED_TENT, 1, build.frame.platformCenter(this.floorHeight + 1));
   }
   writeCell() {
     return true;
@@ -1432,266 +1806,83 @@ var TentPiece = class _TentPiece extends Piece {
     return true;
   }
 };
+
+// src/layouts/layout.ts
 var Layout = class {
-  pieces;
-  stake;
-  tent;
   byIdMap;
-  constructor() {
-    this.stake = new StakePiece();
-    this.tent = new TentPiece();
-    const pieces = [this.stake];
-    CORNERS.forEach((c, i) => pieces.push(new HolePiece(i, c)));
-    CORNERS.forEach((c, i) => pieces.push(new PostPiece(i, c)));
-    for (const v of [0, 3]) pieces.push(new BeamPiece(v));
-    CORNERS.forEach((c, i) => pieces.push(new LashPiece(i, c)));
-    pieces.push(new JoistPiece(0, "center", 0.5), new JoistPiece(1, "offset", 2), new JoistPiece(3, "center", 3.5));
-    for (const y of range(0, 2)) pieces.push(new LadderPiece(y));
-    for (const v of range(0, 3)) for (const half of ["a", "b"]) pieces.push(new BoardPiece(v, half));
-    for (const v of range(0, 3)) for (const half of ["a", "b"]) pieces.push(new NailPiece(v, half));
-    pieces.push(this.tent);
-    this.pieces = pieces;
-    this.byIdMap = new Map(pieces.map((p) => [p.id, p]));
+  get stepCount() {
+    return this.pieces.reduce((max, p) => Math.max(max, p.step), 0);
   }
   byId(id) {
+    this.byIdMap ??= new Map(this.pieces.map((p) => [p.id, p]));
     return this.byIdMap.get(id);
   }
   ofStep(step) {
     return this.pieces.filter((p) => p.step === step);
   }
+  // The item the player must use in a step (undefined for steps checked against the world, like holes)
+  stepItem(step) {
+    return this.ofStep(step)[0]?.consumes;
+  }
 };
-var layout = new Layout();
 
-// src/domain/store.ts
-var Build = class {
-  constructor(data) {
-    this.data = data;
-    this.frame = new Frame(data.origin, data.facing);
-    this.placedSet = new Set(data.placed);
-  }
-  frame;
-  layout = layout;
-  placedSet;
-  get id() {
-    return this.data.id;
-  }
-  get dimensionId() {
-    return this.data.dimension;
-  }
-  dimension() {
-    return Safe.dimension(this.data.dimension);
-  }
-  // ---- state ----
-  isPlaced(pieceId) {
-    return this.placedSet.has(pieceId);
-  }
-  setPlaced(pieceId, on) {
-    const had = this.placedSet.has(pieceId);
-    if (on === had) return false;
-    if (on) this.placedSet.add(pieceId);
-    else this.placedSet.delete(pieceId);
-    this.data.placed = [...this.placedSet];
-    return true;
-  }
-  placedPieces() {
-    return this.layout.pieces.filter((p) => this.placedSet.has(p.id));
-  }
-  // The current step is the first one with a pending piece, so removing a piece moves the build back
-  progress() {
-    for (let step = 1; step <= STEP_COUNT; step++) {
-      const pieces = this.layout.ofStep(step);
-      const done = pieces.filter((p) => this.placedSet.has(p.id)).length;
-      if (done < pieces.length) return { step, done, total: pieces.length };
-    }
-    return { step: STEP_COUNT + 1, done: 1, total: 1 };
-  }
-  currentStep() {
-    return this.progress().step;
-  }
-  pendingPieces(step) {
-    return this.layout.ofStep(step).filter((p) => !this.placedSet.has(p.id));
-  }
-  // The latest placed step, as the disassembly order sees it (nails count with their board)
-  highestEffectiveStep() {
-    let step = 0;
-    let kind = "stake";
-    for (const p of this.placedPieces()) {
-      if (p.effectiveStep > step) {
-        step = p.effectiveStep;
-        kind = p.kind === "nail" ? "board" : p.kind;
-      }
-    }
-    return { step, kind };
-  }
-  // Pieces (placed or not) that occupy a world cell
-  piecesAt(cell) {
-    const out = [];
-    for (const p of this.layout.pieces) {
-      for (const c of p.cells) {
-        const w = this.frame.cell(c);
-        if (w.x === cell.x && w.y === cell.y && w.z === cell.z) {
-          out.push(p);
-          break;
-        }
-      }
-    }
-    return out;
-  }
-  toJSON() {
-    return JSON.stringify(this.data);
-  }
-  // ---- operations ----
-  // Writes the piece into the world and records it. Tells the actor when the spot is blocked.
-  place(piece, actor) {
-    const before = this.progress();
-    const result = piece.canPlace(this);
-    if (result !== "ok") {
-      if (actor) {
-        Text.send(actor, Text.t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
-        hud.denied(actor);
-      }
-      return false;
-    }
-    if (!piece.write(this)) {
-      if (actor) hud.denied(actor);
-      return false;
-    }
-    this.setPlaced(piece.id, true);
-    const dim = this.dimension();
-    if (dim && piece.kind !== "tent") Sound.at(dim, this.frame.point(piece.center), piece.sound);
-    this.afterChange(before, actor);
-    return true;
-  }
-  // Removes a placed piece (and whatever comes off with it), returns the material, re-evaluates the step.
-  // Removing the stake cancels the whole build.
-  remove(piece, actor) {
-    const before = this.progress();
-    if (piece === this.layout.stake) {
-      this.cancel(actor);
-      return;
-    }
-    for (const p of piece.removedWith(this)) {
-      p.erase(this);
-      this.setPlaced(p.id, false);
-      p.dropReturns(this);
-    }
-    const dim = this.dimension();
-    if (dim) Sound.at(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
-    if (actor) Text.send(actor, Text.t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, Text.t(Keys.PIECE(piece.kind))));
-    this.afterChange(before, actor);
-  }
-  // The stake comes out: the plan goes back to the ground and the build is forgotten
-  cancel(actor) {
-    const stake = this.layout.stake;
-    stake.erase(this);
-    const dim = this.dimension();
-    if (dim) {
-      spawnItemAt(dim, Items.PLAN, 1, this.frame.point(stake.center));
-      Sound.at(dim, this.frame.point(stake.center), Sounds.PLACE_WOOD);
-    }
-    store.remove(this.id);
-    if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
-  }
-  // Debug: erase every placed piece from the world and forget the build. Also sweeps any addon block left in
-  // the build's cells and the tent entity, so a build that lost track of its pieces still comes out clean.
-  destroy() {
-    for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
-    this.layout.tent.erase(this);
-    const dim = this.dimension();
-    if (dim) {
-      for (const p of this.layout.pieces) {
-        for (const c of p.cells) {
-          const block = Safe.block(dim, this.frame.cell(c));
-          if (block && block.typeId.startsWith("scoutcamp:")) Safe.guarded("destroy.sweep", () => block.setType("minecraft:air"));
-        }
-      }
-    }
-    store.remove(this.id);
-  }
-  // Compares the saved state with the world (spec section 12). Holes and ladders are counted from the world,
-  // other missing pieces are given up as lost. Unreadable cells leave the build untouched.
-  syncWithWorld(actor) {
-    const before = this.progress();
-    let changed = false;
-    for (const piece of this.layout.pieces) {
-      if (piece === this.layout.stake && this.data.complete) continue;
-      const intact = piece.isIntact(this);
-      if (intact === void 0) continue;
-      if (piece.countedFromWorld) {
-        if (this.setPlaced(piece.id, intact)) changed = true;
-      } else if (!intact && this.isPlaced(piece.id)) {
-        if (piece === this.layout.stake) {
-          if (piece.canPlace(this) === "ok" && piece.write(this)) continue;
-        }
-        if (piece === this.layout.tent) piece.erase(this);
-        this.setPlaced(piece.id, false);
-        changed = true;
-      }
-    }
-    if (this.placedSet.size === 0 || !this.isPlaced(this.layout.stake.id) && !this.data.complete) {
-      const dim = this.dimension();
-      if (dim) spawnItemAt(dim, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
-      store.remove(this.id);
-      return true;
-    }
-    if (changed) {
-      const after = this.progress();
-      if (actor && after.step === before.step && after.done > before.done) {
-        const sample = this.layout.ofStep(after.step)[0];
-        const dim = this.dimension();
-        if (sample && dim) Sound.at(dim, actor.location, sample.sound);
-      }
-      this.afterChange(before, actor);
-    }
-    return changed;
-  }
-  // Debug "skip": every pending piece of the current step goes in, no materials needed
-  forceStep(operator) {
-    const before = this.progress();
-    if (before.step > STEP_COUNT) return 0;
-    let n = 0;
-    for (const piece of this.pendingPieces(before.step)) {
-      if (piece.force(this)) {
-        this.setPlaced(piece.id, true);
-        n++;
-      }
-    }
-    this.afterChange(before, operator);
-    return n;
-  }
-  // Shared epilogue after any change: keep the complete flag honest, persist, tell the players
-  afterChange(before, actor) {
-    const after = this.progress();
-    const complete = after.step > STEP_COUNT;
-    const justFinished = complete && !this.data.complete;
-    this.data.complete = complete;
-    store.save(this);
-    if (justFinished) hud.announceFinished(this, actor);
-    else hud.announceChange(this, before, actor);
+// src/layouts/small_tent.ts
+var DECK_Y = 2;
+var SmallTentLayout = class extends Layout {
+  id = "small_tent";
+  dims = {
+    stake: { u: 1, v: -1, y: 0 },
+    footprint: { uMin: 0, uMax: 3, vMin: 0, vMax: 3 },
+    volume: { uMin: -1, uMax: 3, vMin: -1, vMax: 3, yMin: -1, yMax: 5 },
+    corners: [
+      { u: 0, v: 0 },
+      { u: 3, v: 0 },
+      { u: 0, v: 3 },
+      { u: 3, v: 3 }
+    ],
+    ladder: { u: -1, v: 0, ys: [0, 1, 2] },
+    deckY: DECK_Y,
+    floorHeight: DECK_Y + DeckPx.BOARD_TOP / 16
+  };
+  stake = new StakePiece(this.dims.stake);
+  tent = new TentPiece(this.dims.floorHeight);
+  pieces;
+  constructor() {
+    super();
+    const { corners, footprint: fp, ladder } = this.dims;
+    const pieces = [this.stake];
+    corners.forEach((c, i) => pieces.push(new HolePiece(i, c)));
+    corners.forEach((c, i) => pieces.push(new PostPiece(i, c, DECK_Y, c.v === fp.vMin)));
+    for (const v of [fp.vMin, fp.vMax]) pieces.push(new BeamPiece(v, fp.uMin, fp.uMax, DECK_Y));
+    corners.forEach((c, i) => pieces.push(new LashPiece(i, c, DECK_Y)));
+    pieces.push(
+      new JoistPiece(0, "center", fp.vMin, fp.vMax, DECK_Y),
+      new JoistPiece(1, "offset", fp.vMin, fp.vMax, DECK_Y),
+      new JoistPiece(3, "center", fp.vMin, fp.vMax, DECK_Y)
+    );
+    for (const y of ladder.ys) pieces.push(new LadderPiece(ladder.u, ladder.v, y));
+    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"]) pieces.push(new BoardPiece(v, half, fp.uMin, fp.uMax, DECK_Y));
+    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"]) pieces.push(new NailPiece(v, half, fp.uMin, fp.uMax, DECK_Y));
+    pieces.push(this.tent);
+    this.pieces = pieces;
   }
 };
-function parseBuild(raw) {
-  if (!Safe.isRecord(raw)) return void 0;
-  const { id, dimension, origin, facing, owner, placed, complete, tentEntity } = raw;
-  if (typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return void 0;
-  if (!Safe.isRecord(origin) || !Safe.isInt(origin.x) || !Safe.isInt(origin.y) || !Safe.isInt(origin.z)) return void 0;
-  if (!isFacing(facing)) return void 0;
-  if (!Safe.isStringArray(placed)) return void 0;
-  if (typeof complete !== "boolean") return void 0;
-  if (tentEntity !== void 0 && typeof tentEntity !== "string") return void 0;
-  const data = {
-    id,
-    dimension,
-    origin: { x: origin.x, y: origin.y, z: origin.z },
-    facing,
-    owner,
-    placed: placed.filter((p) => layout.byId(p) !== void 0),
-    complete
-  };
-  if (tentEntity !== void 0) data.tentEntity = tentEntity;
-  return data;
-}
-var Store = class {
+
+// src/layouts/registry.ts
+var Layouts = class _Layouts {
+  static all = [new SmallTentLayout()];
+  static get default() {
+    const first = _Layouts.all[0];
+    if (!first) throw new Error("no layouts registered");
+    return first;
+  }
+  static byId(id) {
+    return _Layouts.all.find((l) => l.id === id);
+  }
+};
+
+// src/store.ts
+var Store = class _Store {
   builds = /* @__PURE__ */ new Map();
   // world cell → build ids whose pieces (placed or not) occupy that cell
   cellIndex = /* @__PURE__ */ new Map();
@@ -1707,15 +1898,40 @@ var Store = class {
     }
     for (const id of ids) {
       const raw = Safe.worldProperty(Props.BUILD_PREFIX + id);
-      const data = typeof raw === "string" ? parseBuild(Safe.json(raw)) : void 0;
-      if (!data) {
+      const build = typeof raw === "string" ? _Store.parse(Safe.json(raw)) : void 0;
+      if (!build) {
         console.warn(`[scoutcamp] build ${id} is corrupt; discarded`);
         Safe.setWorldProperty(Props.BUILD_PREFIX + id, void 0);
         continue;
       }
-      this.index(new Build(data));
+      this.index(build);
     }
     this.saveIds();
+  }
+  // Validates saved JSON field by field; undefined when anything is off
+  static parse(raw) {
+    if (!Safe.isRecord(raw)) return void 0;
+    const { id, dimension, origin, facing, owner, placed, complete, tentEntity } = raw;
+    const layout = Layouts.byId(typeof raw.layout === "string" ? raw.layout : Layouts.default.id);
+    if (!layout) return void 0;
+    if (typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return void 0;
+    if (!Safe.isRecord(origin) || !Safe.isInt(origin.x) || !Safe.isInt(origin.y) || !Safe.isInt(origin.z)) return void 0;
+    if (!Frame.isFacing(facing)) return void 0;
+    if (!Safe.isStringArray(placed)) return void 0;
+    if (typeof complete !== "boolean") return void 0;
+    if (tentEntity !== void 0 && typeof tentEntity !== "string") return void 0;
+    const data = {
+      id,
+      layout: layout.id,
+      dimension,
+      origin: { x: origin.x, y: origin.y, z: origin.z },
+      facing,
+      owner,
+      placed: placed.filter((p) => layout.byId(p) !== void 0),
+      complete
+    };
+    if (tentEntity !== void 0) data.tentEntity = tentEntity;
+    return new Build(data, layout);
   }
   all() {
     return [...this.builds.values()];
@@ -1723,12 +1939,15 @@ var Store = class {
   get(id) {
     return this.builds.get(id);
   }
-  // Creates and persists a new build at a frame, owned by a player
-  create(dimensionId, frame, ownerId) {
+  // Creates and persists a new build of a layout at a frame, owned by a player
+  create(layout, dimensionId, frame, ownerId) {
     const raw = Safe.worldProperty(Props.NEXT_ID);
     const n = Safe.isInt(raw) ? raw : 1;
     Safe.setWorldProperty(Props.NEXT_ID, n + 1);
-    const build = new Build({ id: `b${n}`, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false });
+    const build = new Build(
+      { id: `b${n}`, layout: layout.id, dimension: dimensionId, origin: frame.origin, facing: frame.facing, owner: ownerId, placed: [], complete: false },
+      layout
+    );
     this.index(build);
     this.save(build);
     this.saveIds();
@@ -1768,8 +1987,7 @@ var Store = class {
     for (const b of this.builds.values()) {
       if (b.dimensionId !== dimensionId) continue;
       if (unfinishedOnly && b.data.complete) continue;
-      const c = b.frame.platformCenter(1);
-      const d = Math.hypot(c.x - point.x, c.y - point.y, c.z - point.z);
+      const d = Vec.distance(b.frame.platformCenter(1), point);
       if (d <= bestD) {
         bestD = d;
         best = b;
@@ -1809,138 +2027,8 @@ var Store = class {
 };
 var store = new Store();
 
-// src/systems/hud.ts
-var MAX_PARTICLES_PER_BOX = 160;
-var DONE_BAR_TICKS = 1200;
-var Hud = class {
-  completedAt = /* @__PURE__ */ new Map();
-  start() {
-    system3.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
-    system3.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
-  }
-  // ---- feedback ----
-  denied(player) {
-    Sound.to(player, Sounds.DENIED);
-  }
-  // Action bar text for a build's progress
-  barFor(progress) {
-    if (progress.step > STEP_COUNT) return Text.t(Keys.BAR_DONE);
-    if (progress.step === 1 || progress.step === STEP_COUNT) return Text.t(Keys.BAR_STEP(progress.step));
-    return Text.t(Keys.BAR_STEP(progress.step), String(progress.done));
-  }
-  // Called after any change of a build: step completed → sound + title for everyone near; otherwise a short
-  // progress line for the player who acted
-  announceChange(build, before, actor) {
-    const after = build.progress();
-    if (after.step > before.step && after.step <= STEP_COUNT) {
-      const dim = build.dimension();
-      if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
-      const done = Text.t(Keys.TITLE_STEP_DONE, Text.t(Keys.STEP_NAME(before.step)));
-      const next = Text.t(Keys.TITLE_NEXT, Text.t(Keys.STEP_NAME(after.step)));
-      for (const p of this.playersNear(build, Config.HUD_RANGE)) Text.title(p, done, next);
-    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= STEP_COUNT) {
-      Text.send(actor, Text.t(Keys.MSG_PROGRESS, Text.t(Keys.STEP_NAME(after.step)), Text.counter(after.done, after.total)));
-    }
-  }
-  // The tent went up: fanfare, particles, final title
-  announceFinished(build, actor) {
-    this.completedAt.set(build.id, system3.currentTick);
-    const dim = build.dimension();
-    const c = build.frame.platformCenter(FLOOR_HEIGHT + 1);
-    if (dim) {
-      Sound.at(dim, c, Sounds.TENT_DONE);
-      for (let i = 0; i < 24; i++) {
-        try {
-          dim.spawnParticle("minecraft:villager_happy", { x: c.x + (Math.random() - 0.5) * 4, y: c.y + Math.random() * 2.5, z: c.z + (Math.random() - 0.5) * 4 });
-        } catch {
-          break;
-        }
-      }
-    }
-    for (const p of this.playersNear(build, Config.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
-    if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
-  }
-  playersNear(build, range2) {
-    const out = [];
-    const c = build.frame.platformCenter(1);
-    try {
-      for (const p of world3.getAllPlayers()) {
-        if (!p.isValid || p.dimension.id !== build.dimensionId) continue;
-        const l = p.location;
-        if (Math.hypot(l.x - c.x, l.y - c.y, l.z - c.z) <= range2) out.push(p);
-      }
-    } catch {
-    }
-    return out;
-  }
-  // ---- particles ----
-  // Outline of an axis-aligned box drawn with particles only this player sees
-  drawBox(player, box, particle) {
-    const { min, max } = box;
-    const step = Config.OUTLINE_STEP;
-    const xs = this.axisPoints(min.x, max.x, step);
-    const ys = this.axisPoints(min.y, max.y, step);
-    const zs = this.axisPoints(min.z, max.z, step);
-    const points = [];
-    for (const x of xs) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
-    for (const y of ys) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
-    for (const z of zs) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
-    const stride = Math.max(1, Math.ceil(points.length / MAX_PARTICLES_PER_BOX));
-    for (let i = 0; i < points.length; i += stride) {
-      const p = points[i];
-      if (!p) continue;
-      try {
-        player.spawnParticle(particle, p);
-      } catch {
-        return;
-      }
-    }
-  }
-  axisPoints(a, b, step) {
-    const out = [];
-    const n = Math.max(1, Math.round((b - a) / step));
-    for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n);
-    return out;
-  }
-  // ---- intervals ----
-  updateBars() {
-    for (const player of world3.getAllPlayers()) {
-      if (!player.isValid) continue;
-      if (Safe.mainhand(player)?.typeId === Items.PLAN) continue;
-      const build = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, true);
-      if (build) {
-        Text.actionBar(player, this.barFor(build.progress()));
-        continue;
-      }
-      const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
-      if (done && done.data.complete) {
-        const when = this.completedAt.get(done.id);
-        if (when !== void 0 && system3.currentTick - when < DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
-      }
-    }
-  }
-  drawMarks() {
-    for (const build of store.all()) {
-      if (build.data.complete) continue;
-      const players = this.playersNear(build, Config.MARKS_RANGE);
-      if (players.length === 0) continue;
-      const progress = build.progress();
-      if (progress.step > STEP_COUNT) continue;
-      const boxes = [];
-      for (const piece of build.pendingPieces(progress.step)) {
-        const local = piece.outline();
-        if (local) boxes.push(build.frame.worldBox(local));
-      }
-      if (progress.step === STEP_COUNT) {
-        boxes.push(build.frame.worldBox({ uMin: 0, uMax: 4, vMin: 0, vMax: 4, yMin: FLOOR_HEIGHT, yMax: FLOOR_HEIGHT }));
-      }
-      for (const player of players) for (const box of boxes) this.drawBox(player, box, Particles.WHITE);
-    }
-  }
-};
-var hud = new Hud();
-
 // src/systems/breaking.ts
+import { world as world4 } from "@minecraft/server";
 var Breaking = class {
   start() {
     world4.beforeEvents.playerBreakBlock.subscribe((ev) => {
@@ -2003,7 +2091,7 @@ var breaking = new Breaking();
 // src/systems/builder.ts
 import { system as system5, world as world6 } from "@minecraft/server";
 
-// src/util/inventory.ts
+// src/helpers/inventory.ts
 var Inventory = class _Inventory {
   static count(player, itemId) {
     const container = Safe.inventory(player);
@@ -2094,15 +2182,16 @@ var SiteValidator = class _SiteValidator {
   ]);
   // Full validation. Cheap checks first; every bad cell is collected for the red outlines.
   validate(frame, dimension, player) {
+    const { volume, footprint, stake, ladder, corners } = frame.dims;
     const reasons = /* @__PURE__ */ new Set();
     const badCells = [];
     if (player && store.unfinishedOf(player.id)) reasons.add("quota");
     const box = frame.volumeBox();
     if (!Safe.inHeightRange(dimension, box.min.y) || !Safe.inHeightRange(dimension, box.max.y)) return { ok: false, reason: "height", badCells };
     const cells = /* @__PURE__ */ new Map();
-    for (let u = VOLUME.uMin; u <= VOLUME.uMax; u++) {
-      for (let v = VOLUME.vMin; v <= VOLUME.vMax; v++) {
-        for (let y = VOLUME.yMin; y <= VOLUME.yMax; y++) {
+    for (let u = volume.uMin; u <= volume.uMax; u++) {
+      for (let v = volume.vMin; v <= volume.vMax; v++) {
+        for (let y = volume.yMin; y <= volume.yMax; y++) {
           const b = Safe.block(dimension, frame.cell({ u, v, y }));
           if (b) cells.set(`${u}|${v}|${y}`, b);
           else reasons.add("unreadable");
@@ -2111,8 +2200,8 @@ var SiteValidator = class _SiteValidator {
     }
     const at = (c) => cells.get(`${c.u}|${c.v}|${c.y}`);
     const groundCells = [];
-    for (let u = FOOTPRINT.uMin; u <= FOOTPRINT.uMax; u++) for (let v = FOOTPRINT.vMin; v <= FOOTPRINT.vMax; v++) groundCells.push({ u, v, y: -1 });
-    groundCells.push({ u: STAKE_CELL.u, v: STAKE_CELL.v, y: -1 }, { u: LADDER_U, v: LADDER_V, y: -1 });
+    for (let u = footprint.uMin; u <= footprint.uMax; u++) for (let v = footprint.vMin; v <= footprint.vMax; v++) groundCells.push({ u, v, y: -1 });
+    groundCells.push({ u: stake.u, v: stake.v, y: -1 }, { u: ladder.u, v: ladder.v, y: -1 });
     for (const c of groundCells) {
       const b = at(c);
       if (b && !this.isSolidGround(b)) {
@@ -2120,7 +2209,7 @@ var SiteValidator = class _SiteValidator {
         badCells.push(frame.cell(c));
       }
     }
-    for (const corner of CORNERS) {
+    for (const corner of corners) {
       const c = { u: corner.u, v: corner.v, y: -1 };
       const b = at(c);
       if (b && this.isSolidGround(b) && !this.isDiggable(b)) {
@@ -2128,9 +2217,9 @@ var SiteValidator = class _SiteValidator {
         badCells.push(frame.cell(c));
       }
     }
-    for (let u = VOLUME.uMin; u <= VOLUME.uMax; u++) {
-      for (let v = VOLUME.vMin; v <= VOLUME.vMax; v++) {
-        for (let y = 0; y <= VOLUME.yMax; y++) {
+    for (let u = volume.uMin; u <= volume.uMax; u++) {
+      for (let v = volume.vMin; v <= volume.vMax; v++) {
+        for (let y = 0; y <= volume.yMax; y++) {
           const b = at({ u, v, y });
           if (b && !b.isAir) {
             reasons.add("blocked");
@@ -2140,7 +2229,7 @@ var SiteValidator = class _SiteValidator {
       }
     }
     for (const other of store.all()) {
-      if (other.dimensionId === dimension.id && boxesOverlap(box, other.frame.volumeBox())) {
+      if (other.dimensionId === dimension.id && Vec.boxesOverlap(box, other.frame.volumeBox())) {
         reasons.add("overlap");
         break;
       }
@@ -2168,6 +2257,10 @@ var SiteValidator = class _SiteValidator {
 };
 var Preview = class {
   validator = new SiteValidator();
+  // The construction the plan item starts (there is one plan item for now)
+  get layout() {
+    return Layouts.default;
+  }
   start() {
     system4.runInterval(() => Safe.guarded("preview.tick", () => this.tick()), Config.PREVIEW_INTERVAL_TICKS);
   }
@@ -2177,7 +2270,7 @@ var Preview = class {
       const hit = player.getBlockFromViewDirection({ maxDistance: Config.PREVIEW_RAY_MAX_DISTANCE, includeLiquidBlocks: false, includePassableBlocks: false });
       if (!hit) return void 0;
       const b = hit.block.location;
-      return new Frame({ x: Math.floor(b.x), y: Math.floor(b.y) + 1, z: Math.floor(b.z) }, facingFromYaw(player.getRotation().y));
+      return new Frame({ x: Math.floor(b.x), y: Math.floor(b.y) + 1, z: Math.floor(b.z) }, Frame.facingFromYaw(player.getRotation().y), this.layout.dims);
     } catch {
       return void 0;
     }
@@ -2189,7 +2282,7 @@ var Preview = class {
     const dim = player.dimension;
     const check = this.validator.validate(frame, dim, player);
     if (!check.ok) return this.refuse(player, check.reason ?? "blocked");
-    const build = store.create(dim.id, frame, player.id);
+    const build = store.create(this.layout, dim.id, frame, player.id);
     if (!build.place(build.layout.stake, player)) {
       store.remove(build.id);
       return;
@@ -2209,14 +2302,15 @@ var Preview = class {
   showFor(player) {
     const frame = this.candidateFrame(player);
     if (!frame) {
-      Text.actionBar(player, Text.t(Keys.BAR_STEP(1)));
+      Text.actionBar(player, Text.t(Keys.BAR_STEP(this.layout.id, 1)));
       return;
     }
     const check = this.validator.validate(frame, player.dimension, player);
     const color = check.ok ? Particles.GREEN : Particles.RED;
-    hud.drawBox(player, frame.worldBox({ uMin: VOLUME.uMin, uMax: VOLUME.uMax + 1, vMin: VOLUME.vMin, vMax: VOLUME.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
-    hud.drawBox(player, frame.worldBox({ uMin: FOOTPRINT.uMin, uMax: FOOTPRINT.uMax + 1, vMin: FOOTPRINT.vMin, vMax: FOOTPRINT.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
-    hud.drawBox(player, frame.worldBox({ uMin: STAKE_CELL.u + 0.3, uMax: STAKE_CELL.u + 0.7, vMin: STAKE_CELL.v + 0.3, vMax: STAKE_CELL.v + 0.7, yMin: 0, yMax: 0.8 }), color);
+    const { volume, footprint, stake } = frame.dims;
+    hud.drawBox(player, frame.worldBox({ uMin: volume.uMin, uMax: volume.uMax + 1, vMin: volume.vMin, vMax: volume.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
+    hud.drawBox(player, frame.worldBox({ uMin: footprint.uMin, uMax: footprint.uMax + 1, vMin: footprint.vMin, vMax: footprint.vMax + 1, yMin: 0.02, yMax: 0.02 }), color);
+    hud.drawBox(player, frame.worldBox({ uMin: stake.u + 0.3, uMax: stake.u + 0.7, vMin: stake.v + 0.3, vMax: stake.v + 0.7, yMin: 0, yMax: 0.8 }), color);
     for (const cell of check.badCells.slice(0, 12)) {
       hud.drawBox(player, { min: { x: cell.x, y: cell.y, z: cell.z }, max: { x: cell.x + 1, y: cell.y + 1, z: cell.z + 1 } }, Particles.RED);
     }
@@ -2255,13 +2349,13 @@ var Builder = class {
       Safe.guarded("builder.ladderPlanB", () => {
         if (ev.itemStack?.typeId !== Items.LADDER) return;
         const build = this.nearestBuild(ev.player);
-        if (!build || build.currentStep() !== 7) return;
-        const piece = this.pickByAim(ev.player, build, build.pendingPieces(7));
+        if (!build || build.layout.stepItem(build.currentStep()) !== Items.LADDER) return;
+        const piece = this.pickByAim(ev.player, build, build.pendingPieces(build.currentStep()));
         if (!piece) return;
         ev.cancel = true;
         const id = ev.player.id;
         Safe.defer("builder.ladderPlanB.place", () => {
-          const p = world6.getAllPlayers().find((x) => x.id === id && x.isValid);
+          const p = Safe.player(id);
           if (p) this.placeWithMaterials(build, piece, p);
         });
       });
@@ -2294,11 +2388,12 @@ var Builder = class {
     const build = this.nearestBuild(player);
     if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
     const step = build.currentStep();
-    if (step > STEP_COUNT) return;
-    if (STEP_ITEM[step] !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(step))));
-    if (step === 9 && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
+    if (step > build.layout.stepCount) return;
+    if (build.layout.stepItem(step) !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(build.layout.id, step))));
+    const needsNails = build.pendingPieces(step).some((p) => p instanceof NailPiece);
+    if (needsNails && Inventory.count(player, Items.NAIL) < Config.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
     const candidates = build.pendingPieces(step).filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
-    const piece = step === STEP_COUNT ? candidates[0] : this.pickByAim(player, build, candidates);
+    const piece = step === build.layout.stepCount ? candidates[0] : this.pickByAim(player, build, candidates);
     if (!piece) return this.refuse(player, Text.t(Keys.MSG_TOO_FAR));
     this.placeWithMaterials(build, piece, player);
   }
@@ -2363,15 +2458,15 @@ var Builder = class {
     const build = store.buildsAt(stakeBlock.dimension.id, stakeBlock.location)[0];
     if (!build) return;
     const p = build.progress();
-    if (p.step > STEP_COUNT) {
+    if (p.step > build.layout.stepCount) {
       Text.send(player, Text.t(Keys.BAR_DONE));
       return;
     }
-    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(p.step)), Text.counter(p.done, p.total)));
-    const need = STEP_ITEM[p.step];
+    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(build.layout.id, p.step)), Text.counter(p.done, p.total)));
+    const need = build.layout.stepItem(p.step);
     if (!need) return;
     Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(need), Text.recipeOf(need)));
-    if (p.step === 9 && Safe.inventory(player)) Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(Items.NAIL), Text.recipeOf(Items.NAIL)));
+    if (need === Items.NAIL) Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(Items.HAMMER), Text.recipeOf(Items.HAMMER)));
   }
 };
 var builder = new Builder();
@@ -2470,12 +2565,12 @@ var Debug = class {
 };
 var debug = new Debug();
 
-// src/systems/tent.ts
+// src/systems/takedown.ts
 import { world as world7 } from "@minecraft/server";
-var Tent = class {
+var Takedown = class {
   start() {
     world7.afterEvents.entityHitEntity.subscribe((ev) => {
-      Safe.guarded("tent.hit", () => {
+      Safe.guarded("takedown.hit", () => {
         const hit = ev.hitEntity;
         if (!hit.isValid || hit.typeId !== Entities.TENT) return;
         const attacker = ev.damagingEntity;
@@ -2490,24 +2585,24 @@ var Tent = class {
     });
   }
 };
-var tent = new Tent();
+var takedown = new Takedown();
 
 // src/main.ts
 var ScoutcampAddon = class {
   started = false;
-  // Wires every module to the world once it is loaded, and hands the plan to first-time players
+  // Wires every system to the world once it is loaded, and hands the plan to first-time players
   start() {
-    world8.afterEvents.worldLoad.subscribe(() => this.startModules());
+    world8.afterEvents.worldLoad.subscribe(() => this.startSystems());
     world8.afterEvents.playerSpawn.subscribe((ev) => {
       if (ev.initialSpawn) this.welcome(ev.player.id);
     });
   }
-  startModules() {
+  startSystems() {
     if (this.started) return;
     this.started = true;
     Safe.guarded("store.load", () => store.load());
-    for (const [name, module] of Object.entries({ carry, builder, preview, hud, breaking, tent, debug })) {
-      Safe.guarded(`${name}.start`, () => module.start());
+    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, debug })) {
+      Safe.guarded(`${name}.start`, () => sys.start());
     }
     console.log("[scoutcamp] started");
   }
