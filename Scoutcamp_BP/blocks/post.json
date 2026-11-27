@@ -14,7 +14,13 @@
       }
     },
     "components": {
-      "minecraft:geometry": "geometry.scoutcamp.post",
+      "minecraft:geometry": {
+        "identifier": "geometry.scoutcamp.post",
+        "bone_visibility": {
+          "post": "1.0",
+          "earth": "q.block_state('scoutcamp:part') == 'buried'"
+        }
+      },
       "minecraft:material_instances": {
         "*": {
           "texture": "scoutcamp_post",
