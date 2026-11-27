@@ -1,17 +1,24 @@
 {
   "format_version": "1.20.10",
-  "minecraft:recipe_shapeless": {
+  "minecraft:recipe_shaped": {
     "description": {
       "identifier": "scoutcamp:joist"
     },
     "tags": [
       "crafting_table"
     ],
-    "ingredients": [
-      {
-        "tag": "minecraft:logs"
-      }
+    "pattern": [
+      "L",
+      "S"
     ],
+    "key": {
+      "L": {
+        "tag": "minecraft:logs"
+      },
+      "S": {
+        "item": "minecraft:stick"
+      }
+    },
     "unlock": {
       "context": "AlwaysUnlocked"
     },

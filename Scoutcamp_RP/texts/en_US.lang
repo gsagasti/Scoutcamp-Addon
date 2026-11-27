@@ -103,7 +103,7 @@ scoutcamp.piece.tent=the tent
 
 ## Recipes
 scoutcamp.recipe.long_log=3 logs of any wood
-scoutcamp.recipe.joist=1 log
+scoutcamp.recipe.joist=1 log over 1 stick
 scoutcamp.recipe.board=2 planks
 scoutcamp.recipe.rope=2 string or 3 vines
 scoutcamp.recipe.nail=1 iron nugget

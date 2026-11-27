@@ -82,7 +82,7 @@ Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWi
 | Durabilidad del martillo | 64 usos (`items/hammer.json`) | |
 | `USE_RANGE_TO_BUILD` (`build.ts`) | 14 | Hasta qué distancia una obra cuenta como "cerca" al usar un ítem |
 | Barra "Carpa lista" | 1200 ticks (`hud.ts`) | |
-| Recetas provisorias | clavadera 1 tronco, tabla 2 tablones, soga 2 hilos o 3 enredaderas, martillo lingote + 2 palos en L (la columna lingote/palo/palo es la pala de hierro), carpa 6 lanas + 2 palos + 1 soga | `Scoutcamp_BP/recipes` |
+| Recetas provisorias | clavadera 1 tronco sobre 1 palo (1 tronco solo es la receta vanilla de tablones y la tapaba), tabla 2 tablones, soga 2 hilos o 3 enredaderas, martillo lingote + 2 palos en L (la columna lingote/palo/palo es la pala de hierro), carpa 6 lanas + 2 palos + 1 soga | `Scoutcamp_BP/recipes` |
 | Apilado | tabla 2, clavadera 16, soga 16, clavo 64 | `Scoutcamp_BP/items` |
 | Alturas en píxeles del nivel y=2 | travesaño 0-6, clavadera 6-10, tabla 10-13 | `deck.json` (colisión) y `models/blocks/deck.geo.json` (modelo) |
 

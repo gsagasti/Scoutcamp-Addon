@@ -114,7 +114,8 @@ const C = {
   barkDark: [60, 40, 22],
   logEnd: [205, 172, 120],
   logRing: [170, 135, 85],
-  joist: [140, 98, 56],
+  joist: [186, 152, 100], // debarked pole: pale, smooth, with knots
+  joistKnot: [110, 80, 46],
   board: [200, 165, 110],
   lightWood: [210, 180, 130],
   rope: [196, 164, 104],
@@ -171,6 +172,21 @@ function paintGrainWood(img, ox, oy, w, h, base, seed, rowDark, amp) {
       if (hash(x, y, seed + 7) < 0.04) col = add(col, -rowDark); // speckles
       img.set(ox + x, oy + y, noisy(col, x, y, seed + 1, amp));
     }
+}
+// A debarked pole: pale smooth wood, faint lengthwise grain and a few dark knots
+function paintPole(img, ox, oy, w, h, seed) {
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let col = C.joist;
+      if (hash(0, y, seed) < 0.25) col = add(col, -10); // faint grain rows
+      img.set(ox + x, oy + y, noisy(col, x, y, seed + 1, 5));
+    }
+  for (const [kx, ky] of [[3, 4], [11, 10], [7, 13]]) {
+    img.set(ox + kx, oy + ky, C.joistKnot);
+    img.set(ox + kx + 1, oy + ky, C.joistKnot);
+    img.set(ox + kx, oy + ky + 1, add(C.joistKnot, 20));
+    img.set(ox + kx + 1, oy + ky + 1, C.joistKnot);
+  }
 }
 function paintFlat(img, ox, oy, w, h, base, seed, amp) {
   for (let y = 0; y < h; y++)
@@ -238,7 +254,7 @@ function deckAtlas() {
   paintBark(img, 0, 0, 64, 64, 10); // filler everywhere first
   paintBark(img, 0, 0, 16, 16, 11);
   paintLogEnd(img, 16, 0, 12);
-  paintGrainWood(img, 32, 0, 16, 16, C.joist, 13, 15, 8);
+  paintPole(img, 32, 0, 16, 16, 13);
   paintGrainWood(img, 48, 0, 16, 16, C.board, 14, 20, 7);
   paintRope(img, 0, 16, 16, 16, 15);
   paintNail(img, 16, 16, 16);
@@ -318,7 +334,14 @@ function iconLongLog() {
 }
 function iconJoist() {
   const img = new Img(16, 16);
-  diagonalBar(img, 1, 2, 13, C.joist, 61, 10, C.outline);
+  // a thin pale pole with a forked end and two knots, so it reads differently from the log
+  diagonalBar(img, 1, 2, 13, C.joist, 61, 6, C.joistKnot);
+  img.set(12, 1, C.joistKnot);
+  img.set(13, 0, C.joist);
+  img.set(14, 2, C.joistKnot);
+  img.set(15, 1, C.joist);
+  img.set(6, 8, C.joistKnot);
+  img.set(9, 6, C.joistKnot);
   return img;
 }
 function iconBoard() {

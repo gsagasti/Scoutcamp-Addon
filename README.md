@@ -87,7 +87,7 @@ Se desarma en orden inverso rompiendo las piezas (todo se recupera menos los cla
 | Resultado | Ingredientes |
 |---|---|
 | Tronco largo | 3 troncos de cualquier madera |
-| Clavadera | 1 tronco |
+| Clavadera | 1 tronco sobre 1 palo (en columna) |
 | Tabla | 2 tablones |
 | Soga | 2 hilos, o 3 enredaderas |
 | Clavo | 1 pepita de hierro |

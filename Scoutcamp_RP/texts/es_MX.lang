@@ -103,7 +103,7 @@ scoutcamp.piece.tent=la carpa
 
 ## Recetas
 scoutcamp.recipe.long_log=3 troncos de cualquier madera
-scoutcamp.recipe.joist=1 tronco
+scoutcamp.recipe.joist=1 tronco sobre 1 palo
 scoutcamp.recipe.board=2 tablones
 scoutcamp.recipe.rope=2 hilos o 3 enredaderas
 scoutcamp.recipe.nail=1 pepita de hierro
