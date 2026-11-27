@@ -17,21 +17,21 @@ export interface CellRead {
 }
 
 export abstract class Piece {
-  abstract readonly kind: PieceKind;
-  readonly consumes: string | undefined = undefined; // item used up when the piece is placed
-  readonly returns: string | undefined = undefined; // item given back when it is removed
-  readonly countedFromWorld: boolean = false; // holes and ladders: the world says whether they are "placed"
-  readonly sound: SoundSpec = Sounds.PLACE_WOOD;
+  public abstract readonly kind: PieceKind;
+  public readonly consumes: string | undefined = undefined; // item used up when the piece is placed
+  public readonly returns: string | undefined = undefined; // item given back when it is removed
+  public readonly countedFromWorld: boolean = false; // holes and ladders: the world says whether they are "placed"
+  public readonly sound: SoundSpec = Sounds.PLACE_WOOD;
 
   constructor(
-    readonly id: string,
-    readonly step: number,
-    readonly cells: readonly LocalCell[],
-    readonly center: LocalCell,
+    public readonly id: string,
+    public readonly step: number,
+    public readonly cells: readonly LocalCell[],
+    public readonly center: LocalCell,
   ) {}
 
   // Air, or a plant/snow layer that water would wash away (spec: "aire o planta reemplazable")
-  static isFree(block: Block): boolean {
+  public static isFree(block: Block): boolean {
     try {
       if (block.isAir) return true;
       if (block.isLiquid) return false;
@@ -53,18 +53,18 @@ export abstract class Piece {
   }
 
   // Step used for the disassembly order (nails come off with their board)
-  get effectiveStep(): number {
+  public get effectiveStep(): number {
     return this.step;
   }
 
   // Pieces that come off together with this one, this one last
-  removedWith(build: Build): Piece[] {
+  public removedWith(build: Build): Piece[] {
     void build;
     return [this];
   }
 
   // Fractional local box of the piece, for the particle outlines (spec section 8)
-  outline(): LocalBox | undefined {
+  public outline(): LocalBox | undefined {
     if (this.cells.length === 0) return undefined;
     let uMin = Infinity;
     let uMax = -Infinity;
@@ -98,7 +98,7 @@ export abstract class Piece {
   }
 
   // Can the piece go into the world right now?
-  canPlace(build: Build): PlaceResult {
+  public canPlace(build: Build): PlaceResult {
     const reads = this.readCells(build);
     if (!reads) return "unreadable";
     for (const r of reads) if (!this.cellIsFree(r, build)) return "blocked";
@@ -111,7 +111,7 @@ export abstract class Piece {
   }
 
   // Writes the piece into the world. Assumes canPlace returned "ok" in this same tick.
-  write(build: Build): boolean {
+  public write(build: Build): boolean {
     const reads = this.readCells(build);
     if (!reads) return false;
     let ok = true;
@@ -120,7 +120,7 @@ export abstract class Piece {
   }
 
   // Removes the piece from the world (all its cells, or only its states where the cell is shared)
-  erase(build: Build): boolean {
+  public erase(build: Build): boolean {
     const reads = this.readCells(build);
     if (!reads) return false;
     for (const r of reads) this.eraseCell(r, build);
@@ -128,7 +128,7 @@ export abstract class Piece {
   }
 
   // Is the piece still in the world? undefined = cells unreadable (leave the build alone)
-  isIntact(build: Build): boolean | undefined {
+  public isIntact(build: Build): boolean | undefined {
     const reads = this.readCells(build);
     if (!reads) return undefined;
     for (const r of reads) if (!this.cellIsIntact(r, build)) return false;
@@ -136,12 +136,12 @@ export abstract class Piece {
   }
 
   // Debug "skip": put the piece in no matter what the player did
-  force(build: Build): boolean {
+  public force(build: Build): boolean {
     return this.canPlace(build) === "ok" && this.write(build);
   }
 
   // Gives the material back at the piece's center
-  dropReturns(build: Build): void {
+  public dropReturns(build: Build): void {
     const dim = build.dimension();
     if (!dim || !this.returns) return;
     Safe.spawnItem(dim, this.returns, 1, build.frame.point(this.center));

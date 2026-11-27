@@ -1,11 +1,11 @@
 // A beam: a long log lying along u on top of two posts
-import { Vec } from "../helpers/safe.js";
+import { Vec } from "../helpers/vec.js";
 import { DeckPx } from "../world/deck_cell.js";
 import type { LocalBox } from "../world/dimensions.js";
 import { LogPiece } from "./log_piece.js";
 
 export class BeamPiece extends LogPiece {
-  readonly kind = "beam";
+  public readonly kind = "beam";
 
   constructor(v: number, uMin: number, uMax: number, deckY: number) {
     super(
@@ -21,7 +21,7 @@ export class BeamPiece extends LogPiece {
     return 90;
   }
 
-  override outline(): LocalBox | undefined {
+  public override outline(): LocalBox | undefined {
     const b = super.outline();
     if (!b) return undefined;
     return { ...b, vMin: b.vMin + 5 / 16, vMax: b.vMax - 5 / 16, yMin: b.yMin + DeckPx.BEAM_BOTTOM / 16, yMax: b.yMin + DeckPx.BEAM_TOP / 16 };

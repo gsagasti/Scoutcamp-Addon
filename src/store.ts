@@ -1,7 +1,8 @@
 // Persists builds in world dynamic properties and indexes their cells, so any world cell can be traced back
 // to the builds whose pieces occupy it.
 import { Build, type BuildData } from "./build.js";
-import { Safe, Vec, type CellPos } from "./helpers/safe.js";
+import { Safe, type CellPos } from "./helpers/safe.js";
+import { Vec } from "./helpers/vec.js";
 import { Props } from "./ids.js";
 import { Layouts } from "./layouts/registry.js";
 import { Frame } from "./world/frame.js";
@@ -13,7 +14,7 @@ export class Store {
   private readonly cellIndex = new Map<string, Set<string>>();
   private loaded = false;
 
-  load(): void {
+  public load(): void {
     if (this.loaded) return;
     this.loaded = true;
     const idsRaw = Safe.worldProperty(Props.BUILD_IDS);
@@ -61,16 +62,16 @@ export class Store {
     return new Build(data, layout);
   }
 
-  all(): Build[] {
+  public all(): Build[] {
     return [...this.builds.values()];
   }
 
-  get(id: string): Build | undefined {
+  public get(id: string): Build | undefined {
     return this.builds.get(id);
   }
 
   // Creates and persists a new build of a layout at a frame, owned by a player
-  create(layout: Layout, dimensionId: string, frame: Frame, ownerId: string): Build {
+  public create(layout: Layout, dimensionId: string, frame: Frame, ownerId: string): Build {
     const raw = Safe.worldProperty(Props.NEXT_ID);
     const n = Safe.isInt(raw) ? raw : 1;
     Safe.setWorldProperty(Props.NEXT_ID, n + 1);
@@ -84,7 +85,7 @@ export class Store {
     return build;
   }
 
-  remove(id: string): void {
+  public remove(id: string): void {
     const build = this.builds.get(id);
     if (!build) return;
     this.unindex(build);
@@ -92,13 +93,13 @@ export class Store {
     this.saveIds();
   }
 
-  save(build: Build): void {
+  public save(build: Build): void {
     if (!this.builds.has(build.id)) return; // cancelled meanwhile
     Safe.setWorldProperty(Props.BUILD_PREFIX + build.id, build.toJSON());
   }
 
   // Builds whose pieces occupy a world cell
-  buildsAt(dimensionId: string, cell: CellPos): Build[] {
+  public buildsAt(dimensionId: string, cell: CellPos): Build[] {
     const ids = this.cellIndex.get(Vec.key(dimensionId, cell));
     if (!ids) return [];
     const out: Build[] = [];
@@ -110,13 +111,13 @@ export class Store {
   }
 
   // Unfinished build owned by a player, if any
-  unfinishedOf(playerId: string): Build | undefined {
+  public unfinishedOf(playerId: string): Build | undefined {
     for (const b of this.builds.values()) if (b.data.owner === playerId && !b.data.complete) return b;
     return undefined;
   }
 
   // Nearest build (any owner) to a point in a dimension, optionally only unfinished ones
-  nearest(dimensionId: string, point: { x: number; y: number; z: number }, maxDistance: number, unfinishedOnly: boolean): Build | undefined {
+  public nearest(dimensionId: string, point: { x: number; y: number; z: number }, maxDistance: number, unfinishedOnly: boolean): Build | undefined {
     let best: Build | undefined;
     let bestD = maxDistance;
     for (const b of this.builds.values()) {

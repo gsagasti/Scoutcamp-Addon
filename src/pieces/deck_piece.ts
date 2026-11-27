@@ -10,7 +10,7 @@ export abstract class DeckPiece extends Piece {
     step: number,
     cells: readonly LocalCell[],
     center: LocalCell,
-    readonly deck: DeckContribution,
+    public readonly deck: DeckContribution,
   ) {
     super(id, step, cells, center);
   }

@@ -5,12 +5,12 @@ import { Safe } from "./safe.js";
 import { Sound } from "./sound.js";
 
 export class Inventory {
-  static count(player: Player, itemId: string): number {
+  public static count(player: Player, itemId: string): number {
     const container = Safe.inventory(player);
     return container ? Inventory.countIn(container, itemId) : 0;
   }
 
-  static countIn(container: Container, itemId: string): number {
+  public static countIn(container: Container, itemId: string): number {
     let n = 0;
     for (let i = 0; i < container.size; i++) {
       try {
@@ -24,7 +24,7 @@ export class Inventory {
   }
 
   // Takes `amount` of an item from anywhere in the inventory; false (and nothing taken) when there is not enough
-  static remove(player: Player, itemId: string, amount: number): boolean {
+  public static remove(player: Player, itemId: string, amount: number): boolean {
     const container = Safe.inventory(player);
     if (!container || Inventory.countIn(container, itemId) < amount) return false;
     let left = amount;
@@ -47,7 +47,7 @@ export class Inventory {
   }
 
   // Decrements the held stack by one if it is the expected item
-  static consumeHeld(player: Player, itemId: string): boolean {
+  public static consumeHeld(player: Player, itemId: string): boolean {
     const held = Safe.mainhand(player);
     if (!held || held.typeId !== itemId) return false;
     if (held.amount > 1) {
@@ -58,7 +58,7 @@ export class Inventory {
   }
 
   // One use of the hammer in hand; it breaks when its durability runs out
-  static wearHammer(player: Player): void {
+  public static wearHammer(player: Player): void {
     const held = Safe.mainhand(player);
     if (!held || held.typeId !== Items.HAMMER) return;
     try {

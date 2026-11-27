@@ -1,7 +1,8 @@
 // Breaking rules (spec section 10): pieces come off in reverse order, and the script does the removal itself.
 import { world, type Block, type Player } from "@minecraft/server";
 import type { Build } from "../build.js";
-import { Safe, Vec } from "../helpers/safe.js";
+import { Safe } from "../helpers/safe.js";
+import { Vec } from "../helpers/vec.js";
 import { Keys, Text } from "../helpers/text.js";
 import { BoardPiece } from "../pieces/board.js";
 import type { Piece } from "../pieces/piece.js";
@@ -9,7 +10,7 @@ import { store } from "../store.js";
 import { hud } from "./hud.js";
 
 export class Breaking {
-  start(): void {
+  public start(): void {
     world.beforeEvents.playerBreakBlock.subscribe((ev) => {
       Safe.guarded("breaking.before", () => {
         if (this.onBreak(ev.block, ev.player)) ev.cancel = true;

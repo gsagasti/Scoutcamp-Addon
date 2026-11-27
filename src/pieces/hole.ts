@@ -4,14 +4,14 @@ import { Blocks } from "../ids.js";
 import { Piece, type CellRead } from "./piece.js";
 
 export class HolePiece extends Piece {
-  readonly kind = "hole";
-  override readonly countedFromWorld = true;
+  public readonly kind = "hole";
+  public override readonly countedFromWorld = true;
 
   constructor(index: number, corner: { u: number; v: number }) {
     super(`hole_${index}`, 2, [{ u: corner.u, v: corner.v, y: -1 }], { u: corner.u + 0.5, v: corner.v + 0.5, y: -0.5 });
   }
 
-  override force(build: Build): boolean {
+  public override force(build: Build): boolean {
     return this.write(build); // the ground block goes away whatever it is
   }
 

@@ -34,7 +34,8 @@ Regla práctica: para agregar una construcción nueva se toca `layouts/` (y `pie
 
 ### `helpers/` (ayudas sin estado, clases con métodos estáticos)
 
-- **safe.ts**: `Safe`, la única forma de tocar la API del juego: leer un bloque, un jugador, un inventario, la mano, dynamic properties; `guarded` envuelve un handler en try/catch y `defer` difiere un cambio fuera de un evento "before". `Vec`: operaciones chicas con coordenadas (piso, clave de celda, distancia, rango, solapamiento de cajas).
+- **safe.ts**: `Safe`, la única forma de tocar la API del juego: leer un bloque, un jugador, un inventario, la mano, dynamic properties; `guarded` envuelve un handler en try/catch y `defer` difiere un cambio fuera de un evento "before".
+- **vec.ts**: `Vec`, operaciones chicas con coordenadas (piso, clave de celda, distancia, rango, solapamiento de cajas).
 - **text.ts**: `Keys`, las claves de los archivos de idioma, y `Text`, que arma los mensajes traducibles (`Text.t(clave, args)`) y los manda al chat, la barra de acción o como título. Ningún texto al jugador está escrito en código.
 - **sound.ts**: `Sound.to(jugador)` y `Sound.at(dimensión, posición)`.
 - **inventory.ts**: `Inventory`: contar, quitar, consumir el ítem de la mano, gastar el martillo.
@@ -61,7 +62,8 @@ Regla práctica: para agregar una construcción nueva se toca `layouts/` (y `pie
 ### `systems/` (una clase por sistema, cada una con `start()`)
 
 - **builder.ts**: `Builder`. Uso de ítems: evento de uso en el aire y sobre bloque, elección de la pieza apuntada (la pendiente más cercana a la línea de visión), consumo de materiales, mensaje de "todavía no" o "acercate". Clic con la mano vacía en la estaca muestra el estado. Auditoría periódica y resincronización inmediata al romper o colocar bloques vanilla en celdas de una obra.
-- **preview.ts**: `SiteValidator` decide si un lugar sirve (suelo plano, cavable, espacio libre, sin otra obra, cupo) y qué celdas molestan. `Preview` dibuja la huella mientras el jugador sostiene el plano y clava la estaca.
+- **site_validator.ts**: `SiteValidator` decide si un lugar sirve (suelo plano, cavable, espacio libre, sin otra obra, cupo) y qué celdas molestan.
+- **preview.ts**: `Preview` dibuja la huella mientras el jugador sostiene el plano y clava la estaca.
 - **carry.ts**: `Carry`, el sistema del tronco largo: levantarlo del suelo, trabarlo en el casillero, soltarlo al cambiar de casillero o morir, lentitud, revalidación al reconectar.
 - **breaking.ts**: `Breaking`. Intercepta la rotura de bloques: si el bloque es parte de una obra, cancela la rotura vanilla y deja que la `Build` saque la pieza entera, o avisa qué hay que sacar antes.
 - **takedown.ts**: `Takedown`. Pegarle a la carpa la desarma.
@@ -75,4 +77,4 @@ Regla práctica: para agregar una construcción nueva se toca `layouts/` (y `pie
 - `public`, `private` y `protected` son visibilidad **dentro de una clase**: quién puede llamar a un método. En TypeScript todo miembro es `public` si no se dice otra cosa, por eso no se escribe.
 - `export` es visibilidad **entre archivos**: sin `export`, el nombre existe solo en su archivo. Como cada clase vive en su propio archivo y otros la usan, cada clase lleva `export`. No se puede reemplazar uno por el otro.
 
-Hoy cada archivo exporta una clase (o una familia chica, como `Safe` y `Vec`), y a veces un tipo o una constante de datos. No hay funciones sueltas exportadas: todo comportamiento es un método.
+Hoy cada archivo exporta una sola clase (y a veces un tipo o una constante de datos). No hay funciones ni constantes sueltas: todo comportamiento es un método y toda constante es un miembro estático de su clase. Los miembros públicos llevan `public` escrito, por estilo. Los imports van en una línea.

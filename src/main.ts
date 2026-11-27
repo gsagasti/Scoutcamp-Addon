@@ -16,7 +16,7 @@ export class ScoutcampAddon {
   private started = false;
 
   // Wires every system to the world once it is loaded, and hands the plan to first-time players
-  start(): void {
+  public start(): void {
     world.afterEvents.worldLoad.subscribe(() => this.startSystems());
     world.afterEvents.playerSpawn.subscribe((ev) => {
       if (ev.initialSpawn) this.welcome(ev.player.id);

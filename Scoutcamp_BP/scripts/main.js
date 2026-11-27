@@ -2,32 +2,7 @@
 import { ItemStack as ItemStack4, system as system7, world as world8 } from "@minecraft/server";
 
 // src/helpers/safe.ts
-import {
-  world,
-  system,
-  EquipmentSlot,
-  ItemStack
-} from "@minecraft/server";
-var Vec = class {
-  static floor(v) {
-    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
-  }
-  static key(dimensionId, p) {
-    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
-  }
-  static distance(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  }
-  // Integers from a to b, both included
-  static range(a, b) {
-    const out = [];
-    for (let i = a; i <= b; i++) out.push(i);
-    return out;
-  }
-  static boxesOverlap(a, b) {
-    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
-  }
-};
+import { world, system, EquipmentSlot, ItemStack } from "@minecraft/server";
 var Safe = class _Safe {
   // Runs fn and logs instead of throwing. Used around every event handler and interval body.
   static guarded(label, fn) {
@@ -383,9 +358,9 @@ var Config = {
 };
 
 // src/systems/hud.ts
-var MAX_PARTICLES_PER_BOX = 160;
-var DONE_BAR_TICKS = 1200;
-var Hud = class {
+var Hud = class _Hud {
+  static DONE_BAR_TICKS = 1200;
+  static MAX_PARTICLES_PER_BOX = 160;
   completedAt = /* @__PURE__ */ new Map();
   start() {
     system2.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
@@ -461,7 +436,7 @@ var Hud = class {
     for (const x of xs) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
     for (const y of ys) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
     for (const z of zs) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
-    const stride = Math.max(1, Math.ceil(points.length / MAX_PARTICLES_PER_BOX));
+    const stride = Math.max(1, Math.ceil(points.length / _Hud.MAX_PARTICLES_PER_BOX));
     for (let i = 0; i < points.length; i += stride) {
       const p = points[i];
       if (!p) continue;
@@ -491,7 +466,7 @@ var Hud = class {
       const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
       if (done && done.data.complete) {
         const when = this.completedAt.get(done.id);
-        if (when !== void 0 && system2.currentTick - when < DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
+        if (when !== void 0 && system2.currentTick - when < _Hud.DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
       }
     }
   }
@@ -837,6 +812,28 @@ var Build = class {
   }
 };
 
+// src/helpers/vec.ts
+var Vec = class {
+  static floor(v) {
+    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
+  }
+  static key(dimensionId, p) {
+    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
+  }
+  static distance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  }
+  // Integers from a to b, both included
+  static range(a, b) {
+    const out = [];
+    for (let i = a; i <= b; i++) out.push(i);
+    return out;
+  }
+  static boxesOverlap(a, b) {
+    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
+  }
+};
+
 // src/world/deck_cell.ts
 import { BlockPermutation } from "@minecraft/server";
 var DeckPx = { BEAM_BOTTOM: 1, BEAM_TOP: 7, JOIST_TOP: 12, BOARD_TOP: 16, NAIL_TOP: 17 };
@@ -931,62 +928,59 @@ var DeckCell = class _DeckCell {
 };
 
 // src/systems/carry.ts
-import {
-  ItemLockMode,
-  ItemStack as ItemStack2,
-  system as system3,
-  world as world3
-} from "@minecraft/server";
-var SLOWNESS = "slowness";
-var SLOWNESS_TICKS = Config.CARRY_INTERVAL_TICKS * 3 + 10;
-var HOTBAR_SIZE = 9;
-var SPAWN_LIFT = 0.5;
-function isLongLog(item) {
-  return item !== void 0 && item.typeId === Items.LONG_LOG;
-}
-function isCarriedForm(item) {
-  return isLongLog(item) && item.lockMode === ItemLockMode.slot;
-}
-function makeCarriedLog() {
-  const item = new ItemStack2(Items.LONG_LOG, 1);
-  item.lockMode = ItemLockMode.slot;
-  item.keepOnDeath = true;
-  return item;
-}
-function isHotbarSlot(v) {
-  return Safe.isInt(v) && v >= 0 && v < HOTBAR_SIZE;
-}
-function safeGetItem(inv, slot) {
-  try {
-    return inv.getItem(slot);
-  } catch {
-    return void 0;
+import { ItemLockMode, ItemStack as ItemStack2, system as system3, world as world3 } from "@minecraft/server";
+var Carry = class _Carry {
+  static SLOWNESS = "slowness";
+  // Renewed every cycle; long enough to bridge a skipped tick, short enough to vanish soon after dropping.
+  static SLOWNESS_TICKS = Config.CARRY_INTERVAL_TICKS * 3 + 10;
+  static HOTBAR_SIZE = 9;
+  // The entity is spawned this far above the feet so it settles onto the floor.
+  static SPAWN_LIFT = 0.5;
+  static isLongLog(item) {
+    return item !== void 0 && item.typeId === Items.LONG_LOG;
   }
-}
-function safeSetItem(inv, slot, item) {
-  try {
-    inv.setItem(slot, item);
-    return true;
-  } catch {
-    return false;
+  static isCarriedForm(item) {
+    return _Carry.isLongLog(item) && item.lockMode === ItemLockMode.slot;
   }
-}
-function safeSelectedSlot(player) {
-  try {
-    const s = player.selectedSlotIndex;
-    return isHotbarSlot(s) ? s : void 0;
-  } catch {
-    return void 0;
+  static makeCarriedLog() {
+    const item = new ItemStack2(Items.LONG_LOG, 1);
+    item.lockMode = ItemLockMode.slot;
+    item.keepOnDeath = true;
+    return item;
   }
-}
-function safeYaw(player) {
-  try {
-    return player.getRotation().y;
-  } catch {
-    return void 0;
+  static isHotbarSlot(v) {
+    return Safe.isInt(v) && v >= 0 && v < _Carry.HOTBAR_SIZE;
   }
-}
-var Carry = class {
+  static safeGetItem(inv, slot) {
+    try {
+      return inv.getItem(slot);
+    } catch {
+      return void 0;
+    }
+  }
+  static safeSetItem(inv, slot, item) {
+    try {
+      inv.setItem(slot, item);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  static safeSelectedSlot(player) {
+    try {
+      const s = player.selectedSlotIndex;
+      return _Carry.isHotbarSlot(s) ? s : void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  static safeYaw(player) {
+    try {
+      return player.getRotation().y;
+    } catch {
+      return void 0;
+    }
+  }
   // player id → hotbar slot holding the carried log (mirrored in Props.PLAYER_CARRY_SLOT)
   slots = /* @__PURE__ */ new Map();
   started = false;
@@ -1024,9 +1018,9 @@ var Carry = class {
   isCarrying(player) {
     const slot = this.carrySlotOf(player);
     if (slot === void 0) return false;
-    if (safeSelectedSlot(player) !== slot) return false;
+    if (_Carry.safeSelectedSlot(player) !== slot) return false;
     const inv = Safe.inventory(player);
-    return inv !== void 0 && isCarriedForm(safeGetItem(inv, slot));
+    return inv !== void 0 && _Carry.isCarriedForm(_Carry.safeGetItem(inv, slot));
   }
   // Removes the carried log from the hand once it has been placed in the build.
   consumeCarriedLog(player) {
@@ -1034,17 +1028,17 @@ var Carry = class {
     const slot = this.carrySlotOf(player);
     const inv = Safe.inventory(player);
     if (slot === void 0 || !inv) return false;
-    if (!safeSetItem(inv, slot, void 0)) return false;
+    if (!_Carry.safeSetItem(inv, slot, void 0)) return false;
     this.clearCarry(player);
     return true;
   }
   // Puts a locked log into the selected slot when it is empty and the player carries nothing.
   giveCarriedLog(player) {
     const inv = Safe.inventory(player);
-    const selected = safeSelectedSlot(player);
+    const selected = _Carry.safeSelectedSlot(player);
     if (!inv || selected === void 0) return false;
     if (this.liveCarrySlot(player, inv) !== void 0) return false;
-    if (safeGetItem(inv, selected) !== void 0) return false;
+    if (_Carry.safeGetItem(inv, selected) !== void 0) return false;
     return this.placeCarriedLog(player, inv, selected);
   }
   // Spawns a ground log lying at `location` (feet position). False when the position cannot be read or
@@ -1054,7 +1048,7 @@ var Carry = class {
     try {
       const entity = dimension.spawnEntity(Entities.GROUND_LOG, {
         x: location.x,
-        y: location.y + SPAWN_LIFT,
+        y: location.y + _Carry.SPAWN_LIFT,
         z: location.z
       });
       if (!entity.isValid) return false;
@@ -1082,14 +1076,14 @@ var Carry = class {
   liveCarrySlot(player, inv) {
     const slot = this.carrySlotOf(player);
     if (slot === void 0) return void 0;
-    if (isLongLog(safeGetItem(inv, slot))) return slot;
+    if (_Carry.isLongLog(_Carry.safeGetItem(inv, slot))) return slot;
     this.clearCarry(player);
     return void 0;
   }
   persistedSlot(player) {
     try {
       const v = player.getDynamicProperty(Props.PLAYER_CARRY_SLOT);
-      return isHotbarSlot(v) ? v : void 0;
+      return _Carry.isHotbarSlot(v) ? v : void 0;
     } catch {
       return void 0;
     }
@@ -1110,13 +1104,13 @@ var Carry = class {
     } catch {
     }
     try {
-      player.removeEffect(SLOWNESS);
+      player.removeEffect(_Carry.SLOWNESS);
     } catch {
     }
   }
   applyWeight(player) {
     try {
-      player.addEffect(SLOWNESS, SLOWNESS_TICKS, {
+      player.addEffect(_Carry.SLOWNESS, _Carry.SLOWNESS_TICKS, {
         amplifier: Config.CARRY_SLOWNESS_AMPLIFIER,
         showParticles: false
       });
@@ -1125,15 +1119,15 @@ var Carry = class {
   }
   // Writes a fresh locked log into `slot` and records the carry. Verifies the write before trusting it.
   placeCarriedLog(player, inv, slot) {
-    if (!safeSetItem(inv, slot, makeCarriedLog())) return false;
-    if (!isCarriedForm(safeGetItem(inv, slot))) return false;
+    if (!_Carry.safeSetItem(inv, slot, _Carry.makeCarriedLog())) return false;
+    if (!_Carry.isCarriedForm(_Carry.safeGetItem(inv, slot))) return false;
     this.setCarry(player, slot);
     return true;
   }
   // Spawns a ground log at the player's feet, facing the player's yaw.
   dropAtFeet(player) {
     try {
-      return this.spawnGroundLog(player.dimension, player.location, safeYaw(player));
+      return this.spawnGroundLog(player.dimension, player.location, _Carry.safeYaw(player));
     } catch {
       return false;
     }
@@ -1145,14 +1139,14 @@ var Carry = class {
     const player = Safe.player(playerId);
     if (!player) return;
     const inv = Safe.inventory(player);
-    const selected = safeSelectedSlot(player);
+    const selected = _Carry.safeSelectedSlot(player);
     if (!inv || selected === void 0) return;
     if (this.liveCarrySlot(player, inv) !== void 0) {
       Text.send(player, Text.t(Keys.MSG_ALREADY_CARRYING));
       Sound.to(player, Sounds.DENIED);
       return;
     }
-    if (safeGetItem(inv, selected) !== void 0) {
+    if (_Carry.safeGetItem(inv, selected) !== void 0) {
       Text.send(player, Text.t(Keys.MSG_HAND_BUSY));
       Sound.to(player, Sounds.DENIED);
       return;
@@ -1162,7 +1156,7 @@ var Carry = class {
       entity.remove();
     } catch (e) {
       console.warn(`[scoutcamp] ground log remove: ${String(e)}`);
-      safeSetItem(inv, selected, void 0);
+      _Carry.safeSetItem(inv, selected, void 0);
       this.clearCarry(player);
       return;
     }
@@ -1177,19 +1171,19 @@ var Carry = class {
     if (slot === void 0) return;
     const inv = Safe.inventory(player);
     if (!inv) return;
-    const item = safeGetItem(inv, slot);
-    if (!isLongLog(item)) {
+    const item = _Carry.safeGetItem(inv, slot);
+    if (!_Carry.isLongLog(item)) {
       this.clearCarry(player);
       return;
     }
     let spawned = false;
     try {
-      spawned = this.spawnGroundLog(player.dimension, player.location, safeYaw(player));
+      spawned = this.spawnGroundLog(player.dimension, player.location, _Carry.safeYaw(player));
     } catch {
       spawned = false;
     }
     if (!spawned) return;
-    safeSetItem(inv, slot, void 0);
+    _Carry.safeSetItem(inv, slot, void 0);
     this.clearCarry(player);
   }
   // Re-checks a persisted carry (reconnect, /reload): keep it, drop it to the ground, or forget it.
@@ -1199,12 +1193,12 @@ var Carry = class {
     if (slot === void 0) return;
     const inv = Safe.inventory(player);
     if (!inv) return;
-    const item = safeGetItem(inv, slot);
-    if (!isLongLog(item)) {
+    const item = _Carry.safeGetItem(inv, slot);
+    if (!_Carry.isLongLog(item)) {
       this.clearCarry(player);
       return;
     }
-    if (safeSelectedSlot(player) === slot) {
+    if (_Carry.safeSelectedSlot(player) === slot) {
       this.normalizeCarried(player, inv, slot, item);
       this.applyWeight(player);
       return;
@@ -1233,12 +1227,12 @@ var Carry = class {
   tickCarried(player, inv) {
     const slot = this.carrySlotOf(player);
     if (slot === void 0) return;
-    const item = safeGetItem(inv, slot);
-    if (!isLongLog(item)) {
+    const item = _Carry.safeGetItem(inv, slot);
+    if (!_Carry.isLongLog(item)) {
       this.clearCarry(player);
       return;
     }
-    const selected = safeSelectedSlot(player);
+    const selected = _Carry.safeSelectedSlot(player);
     if (selected === void 0) return;
     if (selected !== slot) {
       this.dropCarried(player, inv, slot);
@@ -1257,12 +1251,12 @@ var Carry = class {
       return;
     }
     for (let i = 0; i < size; i++) {
-      const item = safeGetItem(inv, i);
-      if (!isLongLog(item)) continue;
+      const item = _Carry.safeGetItem(inv, i);
+      if (!_Carry.isLongLog(item)) continue;
       const carrySlot = this.carrySlotOf(player);
-      if (i === carrySlot && isCarriedForm(item)) continue;
+      if (i === carrySlot && _Carry.isCarriedForm(item)) continue;
       if (carrySlot === void 0) {
-        const selected = safeSelectedSlot(player);
+        const selected = _Carry.safeSelectedSlot(player);
         if (selected === i) {
           this.setCarry(player, i);
           this.normalizeCarried(player, inv, i, item);
@@ -1270,17 +1264,17 @@ var Carry = class {
           Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
           continue;
         }
-        if (selected !== void 0 && safeGetItem(inv, selected) === void 0) {
+        if (selected !== void 0 && _Carry.safeGetItem(inv, selected) === void 0) {
           if (!this.placeCarriedLog(player, inv, selected)) continue;
           Sound.to(player, Sounds.LOG_HANDLE);
           Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
           if (item.amount <= 1) {
-            safeSetItem(inv, i, void 0);
+            _Carry.safeSetItem(inv, i, void 0);
             continue;
           }
           const rest = item.clone();
           rest.amount = item.amount - 1;
-          if (!safeSetItem(inv, i, rest)) continue;
+          if (!_Carry.safeSetItem(inv, i, rest)) continue;
           this.spillStack(player, inv, i, rest);
           continue;
         }
@@ -1294,11 +1288,11 @@ var Carry = class {
     while (remaining > 0 && this.dropAtFeet(player)) remaining--;
     if (remaining === item.amount) return;
     if (remaining === 0) {
-      safeSetItem(inv, slot, void 0);
+      _Carry.safeSetItem(inv, slot, void 0);
     } else {
       const rest = item.clone();
       rest.amount = remaining;
-      safeSetItem(inv, slot, rest);
+      _Carry.safeSetItem(inv, slot, rest);
     }
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
@@ -1306,7 +1300,7 @@ var Carry = class {
   // Ground form first, then the slot is cleared.
   dropCarried(player, inv, slot) {
     if (!this.dropAtFeet(player)) return;
-    safeSetItem(inv, slot, void 0);
+    _Carry.safeSetItem(inv, slot, void 0);
     this.clearCarry(player);
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
@@ -1321,7 +1315,7 @@ var Carry = class {
     fixed.amount = amount;
     fixed.lockMode = ItemLockMode.slot;
     fixed.keepOnDeath = true;
-    safeSetItem(inv, slot, fixed);
+    _Carry.safeSetItem(inv, slot, fixed);
   }
 };
 var carry = new Carry();
@@ -1828,8 +1822,8 @@ var Layout = class {
 };
 
 // src/layouts/small_tent.ts
-var DECK_Y = 2;
-var SmallTentLayout = class extends Layout {
+var SmallTentLayout = class _SmallTentLayout extends Layout {
+  static DECK_Y = 2;
   id = "small_tent";
   dims = {
     stake: { u: 1, v: -1, y: 0 },
@@ -1842,8 +1836,8 @@ var SmallTentLayout = class extends Layout {
       { u: 3, v: 3 }
     ],
     ladder: { u: -1, v: 0, ys: [0, 1, 2] },
-    deckY: DECK_Y,
-    floorHeight: DECK_Y + DeckPx.BOARD_TOP / 16
+    deckY: _SmallTentLayout.DECK_Y,
+    floorHeight: _SmallTentLayout.DECK_Y + DeckPx.BOARD_TOP / 16
   };
   stake = new StakePiece(this.dims.stake);
   tent = new TentPiece(this.dims.floorHeight);
@@ -1853,17 +1847,17 @@ var SmallTentLayout = class extends Layout {
     const { corners, footprint: fp, ladder } = this.dims;
     const pieces = [this.stake];
     corners.forEach((c, i) => pieces.push(new HolePiece(i, c)));
-    corners.forEach((c, i) => pieces.push(new PostPiece(i, c, DECK_Y, c.v === fp.vMin)));
-    for (const v of [fp.vMin, fp.vMax]) pieces.push(new BeamPiece(v, fp.uMin, fp.uMax, DECK_Y));
-    corners.forEach((c, i) => pieces.push(new LashPiece(i, c, DECK_Y)));
+    corners.forEach((c, i) => pieces.push(new PostPiece(i, c, _SmallTentLayout.DECK_Y, c.v === fp.vMin)));
+    for (const v of [fp.vMin, fp.vMax]) pieces.push(new BeamPiece(v, fp.uMin, fp.uMax, _SmallTentLayout.DECK_Y));
+    corners.forEach((c, i) => pieces.push(new LashPiece(i, c, _SmallTentLayout.DECK_Y)));
     pieces.push(
-      new JoistPiece(0, "center", fp.vMin, fp.vMax, DECK_Y),
-      new JoistPiece(1, "offset", fp.vMin, fp.vMax, DECK_Y),
-      new JoistPiece(3, "center", fp.vMin, fp.vMax, DECK_Y)
+      new JoistPiece(0, "center", fp.vMin, fp.vMax, _SmallTentLayout.DECK_Y),
+      new JoistPiece(1, "offset", fp.vMin, fp.vMax, _SmallTentLayout.DECK_Y),
+      new JoistPiece(3, "center", fp.vMin, fp.vMax, _SmallTentLayout.DECK_Y)
     );
     for (const y of ladder.ys) pieces.push(new LadderPiece(ladder.u, ladder.v, y));
-    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"]) pieces.push(new BoardPiece(v, half, fp.uMin, fp.uMax, DECK_Y));
-    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"]) pieces.push(new NailPiece(v, half, fp.uMin, fp.uMax, DECK_Y));
+    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"]) pieces.push(new BoardPiece(v, half, fp.uMin, fp.uMax, _SmallTentLayout.DECK_Y));
+    for (let v = fp.vMin; v <= fp.vMax; v++) for (const half of ["a", "b"]) pieces.push(new NailPiece(v, half, fp.uMin, fp.uMax, _SmallTentLayout.DECK_Y));
     pieces.push(this.tent);
     this.pieces = pieces;
   }
@@ -2160,7 +2154,10 @@ var Inventory = class _Inventory {
 };
 
 // src/systems/preview.ts
-import { system as system4, world as world5, LiquidType as LiquidType2 } from "@minecraft/server";
+import { system as system4, world as world5 } from "@minecraft/server";
+
+// src/systems/site_validator.ts
+import { LiquidType as LiquidType2 } from "@minecraft/server";
 var SiteValidator = class _SiteValidator {
   static REASON_ORDER = ["quota", "height", "unreadable", "uneven", "undiggable", "blocked", "overlap"];
   static DIGGABLE_TAGS = ["dirt", "sand", "gravel", "grass"];
@@ -2256,6 +2253,8 @@ var SiteValidator = class _SiteValidator {
     }
   }
 };
+
+// src/systems/preview.ts
 var Preview = class {
   validator = new SiteValidator();
   // The construction the plan item starts (there is one plan item for now)
@@ -2322,8 +2321,9 @@ var Preview = class {
 var preview = new Preview();
 
 // src/systems/builder.ts
-var USE_RANGE_TO_BUILD = 14;
-var Builder = class {
+var Builder = class _Builder {
+  static USE_RANGE_TO_BUILD = 14;
+  // a build counts as "near" when the player is within this distance of its center
   lastUseTick = /* @__PURE__ */ new Map();
   start() {
     world6.afterEvents.itemUse.subscribe((ev) => {
@@ -2374,7 +2374,7 @@ var Builder = class {
     }
   }
   nearestBuild(player) {
-    return store.nearest(player.dimension.id, player.location, USE_RANGE_TO_BUILD, true);
+    return store.nearest(player.dimension.id, player.location, _Builder.USE_RANGE_TO_BUILD, true);
   }
   // Both itemUse (air) and playerInteractWithBlock (block) can fire for one click: handle the first only
   handleUse(player, item) {
@@ -2474,8 +2474,8 @@ var builder = new Builder();
 
 // src/systems/debug.ts
 import { ItemStack as ItemStack3, PlayerPermissionLevel, system as system6 } from "@minecraft/server";
-var NEAR = 32;
-var Debug = class {
+var Debug = class _Debug {
+  static NEAR = 32;
   start() {
     system6.afterEvents.scriptEventReceive.subscribe(
       (ev) => {
@@ -2505,7 +2505,7 @@ var Debug = class {
         this.give(player, Items.PLAN, 1);
         return Text.send(player, Text.t(Keys.DEBUG_PLAN));
       case ScriptEvents.SKIP: {
-        const build = store.nearest(player.dimension.id, player.location, NEAR, true);
+        const build = store.nearest(player.dimension.id, player.location, _Debug.NEAR, true);
         if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
         build.forceStep(player);
         return Text.send(player, Text.t(Keys.DEBUG_SKIPPED));
@@ -2527,7 +2527,7 @@ var Debug = class {
     }
   }
   nearestBuild(player) {
-    return store.nearest(player.dimension.id, player.location, NEAR, false);
+    return store.nearest(player.dimension.id, player.location, _Debug.NEAR, false);
   }
   give(player, itemId, amount) {
     const inv = Safe.inventory(player);

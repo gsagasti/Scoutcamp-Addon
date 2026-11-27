@@ -4,8 +4,8 @@ import type { LocalCell } from "../world/dimensions.js";
 import { Piece, type CellRead } from "./piece.js";
 
 export class StakePiece extends Piece {
-  readonly kind = "stake";
-  override readonly returns = Items.PLAN;
+  public readonly kind = "stake";
+  public override readonly returns = Items.PLAN;
 
   constructor(cell: LocalCell) {
     super("stake", 1, [cell], { u: cell.u + 0.5, v: cell.v + 0.5, y: cell.y + 0.5 });

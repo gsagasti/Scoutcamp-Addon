@@ -5,7 +5,7 @@ import { Entities } from "../ids.js";
 import { store } from "../store.js";
 
 export class Takedown {
-  start(): void {
+  public start(): void {
     world.afterEvents.entityHitEntity.subscribe((ev) => {
       Safe.guarded("takedown.hit", () => {
         const hit = ev.hitEntity;

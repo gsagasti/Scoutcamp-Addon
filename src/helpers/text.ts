@@ -65,7 +65,7 @@ export const Keys = {
 
 export class Text {
   // { translate: key, with: { rawtext: [...] } } — params are %s / %1$s %2$s in the lang file
-  static t(key: string, ...args: Arg[]): RawMessage {
+  public static t(key: string, ...args: Arg[]): RawMessage {
     if (args.length === 0) return { translate: key };
     return { translate: key, with: { rawtext: args.map(Text.raw) } };
   }
@@ -75,22 +75,22 @@ export class Text {
   }
 
   // Localized item name (vanilla key format for addon items: item.<id>)
-  static itemName(itemId: string): RawMessage {
+  public static itemName(itemId: string): RawMessage {
     if (itemId === Items.LADDER) return { translate: "tile.ladder.name" };
     return { translate: `item.${itemId}` };
   }
 
-  static recipeOf(itemId: string): RawMessage {
+  public static recipeOf(itemId: string): RawMessage {
     const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
     return Text.t(Keys.RECIPE(short));
   }
 
   // "x/y"
-  static counter(done: number, total: number): string {
+  public static counter(done: number, total: number): string {
     return `${done}/${total}`;
   }
 
-  static send(player: Player, msg: RawMessage): void {
+  public static send(player: Player, msg: RawMessage): void {
     try {
       player.sendMessage(msg);
     } catch {
@@ -98,7 +98,7 @@ export class Text {
     }
   }
 
-  static actionBar(player: Player, msg: RawMessage): void {
+  public static actionBar(player: Player, msg: RawMessage): void {
     try {
       player.onScreenDisplay.setActionBar(msg);
     } catch {
@@ -106,7 +106,7 @@ export class Text {
     }
   }
 
-  static title(player: Player, title: RawMessage, subtitle?: RawMessage): void {
+  public static title(player: Player, title: RawMessage, subtitle?: RawMessage): void {
     try {
       player.onScreenDisplay.setTitle(title, {
         fadeInDuration: 5,

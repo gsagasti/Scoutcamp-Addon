@@ -9,30 +9,29 @@ import { Keys, Text } from "../helpers/text.js";
 import { Items, Particles, Sounds } from "../ids.js";
 import { store } from "../store.js";
 
-const MAX_PARTICLES_PER_BOX = 160;
-const DONE_BAR_TICKS = 1200;
-
 export interface Box {
   readonly min: Vector3;
   readonly max: Vector3;
 }
 
 export class Hud {
+  private static readonly DONE_BAR_TICKS = 1200;
+  private static readonly MAX_PARTICLES_PER_BOX = 160;
   private readonly completedAt = new Map<string, number>();
 
-  start(): void {
+  public start(): void {
     system.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), Config.HUD_INTERVAL_TICKS);
     system.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), Config.MARKS_INTERVAL_TICKS);
   }
 
   // ---- feedback ----
 
-  denied(player: Player): void {
+  public denied(player: Player): void {
     Sound.to(player, Sounds.DENIED);
   }
 
   // Action bar text for a build's progress
-  barFor(build: Build, progress: StepProgress) {
+  public barFor(build: Build, progress: StepProgress) {
     const last = build.layout.stepCount;
     if (progress.step > last) return Text.t(Keys.BAR_DONE);
     if (progress.step === 1 || progress.step === last) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
@@ -41,7 +40,7 @@ export class Hud {
 
   // Called after any change of a build: step completed → sound + title for everyone near; otherwise a short
   // progress line for the player who acted
-  announceChange(build: Build, before: StepProgress, actor?: Player): void {
+  public announceChange(build: Build, before: StepProgress, actor?: Player): void {
     const after = build.progress();
     const last = build.layout.stepCount;
     const stepName = (step: number) => Text.t(Keys.STEP_NAME(build.layout.id, step));
@@ -57,7 +56,7 @@ export class Hud {
   }
 
   // The tent went up: fanfare, particles, final title
-  announceFinished(build: Build, actor?: Player): void {
+  public announceFinished(build: Build, actor?: Player): void {
     this.completedAt.set(build.id, system.currentTick);
     const dim = build.dimension();
     const c = build.frame.platformCenter(build.layout.dims.floorHeight + 1);
@@ -75,7 +74,7 @@ export class Hud {
     if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
   }
 
-  playersNear(build: Build, range: number): Player[] {
+  public playersNear(build: Build, range: number): Player[] {
     const out: Player[] = [];
     const c = build.frame.platformCenter(1);
     try {
@@ -93,7 +92,7 @@ export class Hud {
   // ---- particles ----
 
   // Outline of an axis-aligned box drawn with particles only this player sees
-  drawBox(player: Player, box: Box, particle: string): void {
+  public drawBox(player: Player, box: Box, particle: string): void {
     const { min, max } = box;
     const step = Config.OUTLINE_STEP;
     const xs = this.axisPoints(min.x, max.x, step);
@@ -103,7 +102,7 @@ export class Hud {
     for (const x of xs) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
     for (const y of ys) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
     for (const z of zs) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
-    const stride = Math.max(1, Math.ceil(points.length / MAX_PARTICLES_PER_BOX));
+    const stride = Math.max(1, Math.ceil(points.length / Hud.MAX_PARTICLES_PER_BOX));
     for (let i = 0; i < points.length; i += stride) {
       const p = points[i];
       if (!p) continue;
@@ -136,7 +135,7 @@ export class Hud {
       const done = store.nearest(player.dimension.id, player.location, Config.HUD_RANGE, false);
       if (done && done.data.complete) {
         const when = this.completedAt.get(done.id);
-        if (when !== undefined && system.currentTick - when < DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
+        if (when !== undefined && system.currentTick - when < Hud.DONE_BAR_TICKS) Text.actionBar(player, Text.t(Keys.BAR_DONE));
       }
     }
   }

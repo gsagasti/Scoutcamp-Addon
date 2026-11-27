@@ -6,10 +6,10 @@ import type { Facing } from "../world/frame.js";
 import { Piece, type CellRead } from "./piece.js";
 
 export class LadderPiece extends Piece {
-  readonly kind = "ladder";
-  override readonly consumes = Items.LADDER;
-  override readonly returns = Items.LADDER;
-  override readonly countedFromWorld = true;
+  public readonly kind = "ladder";
+  public override readonly consumes = Items.LADDER;
+  public override readonly returns = Items.LADDER;
+  public override readonly countedFromWorld = true;
 
   constructor(u: number, v: number, y: number) {
     super(`ladder_${y}`, 7, [{ u, v, y }], { u: u + 0.5, v: v + 0.5, y: y + 0.5 });
@@ -17,7 +17,7 @@ export class LadderPiece extends Piece {
 
   // Vanilla ladder state facing_direction: 2 north, 3 south, 4 west, 5 east = the direction its front faces.
   // The ladder leans on the post at +u, so it faces -u.
-  static facingDirection(facing: Facing): number {
+  public static facingDirection(facing: Facing): number {
     switch (facing) {
       case "north":
         return 4;

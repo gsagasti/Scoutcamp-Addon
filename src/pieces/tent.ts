@@ -7,32 +7,32 @@ import { Frame } from "../world/frame.js";
 import { Piece, type PlaceResult } from "./piece.js";
 
 export class TentPiece extends Piece {
-  readonly kind = "tent";
-  override readonly consumes = Items.ROLLED_TENT;
-  override readonly returns = Items.ROLLED_TENT;
-  static readonly HEIGHT = 3; // ridge above the floor, in blocks
+  public readonly kind = "tent";
+  public override readonly consumes = Items.ROLLED_TENT;
+  public override readonly returns = Items.ROLLED_TENT;
+  public static readonly HEIGHT = 3; // ridge above the floor, in blocks
 
   constructor(private readonly floorHeight: number) {
     super("tent", 10, [], { u: 0, v: 0, y: floorHeight + 1 });
   }
 
-  ridge(build: Build): Vector3 {
+  public ridge(build: Build): Vector3 {
     return build.frame.platformCenter(this.floorHeight + TentPiece.HEIGHT);
   }
 
   // The model's ridge runs along its z axis; the build's forward yaw would align it with v, and we want it
   // along u so the open ends face the ladder side: hence the extra 90 degrees.
-  yaw(build: Build): number {
+  public yaw(build: Build): number {
     return Frame.yawOf(build.data.facing) + 90;
   }
 
-  override canPlace(build: Build): PlaceResult {
+  public override canPlace(build: Build): PlaceResult {
     const dim = build.dimension();
     if (!dim || !Safe.block(dim, this.ridge(build))) return "unreadable";
     return this.isIntact(build) ? "blocked" : "ok";
   }
 
-  override write(build: Build): boolean {
+  public override write(build: Build): boolean {
     const dim = build.dimension();
     if (!dim) return false;
     const yaw = this.yaw(build);
@@ -48,7 +48,7 @@ export class TentPiece extends Piece {
     return true;
   }
 
-  override erase(build: Build): boolean {
+  public override erase(build: Build): boolean {
     const id = build.data.tentEntity;
     const entity = id ? Safe.entity(id) : undefined;
     if (entity) {
@@ -64,14 +64,14 @@ export class TentPiece extends Piece {
     return true;
   }
 
-  override isIntact(build: Build): boolean {
+  public override isIntact(build: Build): boolean {
     const id = build.data.tentEntity;
     if (!id) return false;
     const e = Safe.entity(id);
     return e !== undefined && e.typeId === Entities.TENT;
   }
 
-  override dropReturns(build: Build): void {
+  public override dropReturns(build: Build): void {
     const dim = build.dimension();
     if (dim) Safe.spawnItem(dim, Items.ROLLED_TENT, 1, build.frame.platformCenter(this.floorHeight + 1));
   }

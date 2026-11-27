@@ -1,88 +1,79 @@
 // Carrying the long log (spec section 7). The log never exists as a loose item: on the ground it is the
 // entity scoutcamp:ground_log, in the hands it is an item locked into the selected hotbar slot.
 // Invariant: the other form is always created before the current one is removed.
-import {
-  ItemLockMode,
-  ItemStack,
-  system,
-  world,
-  type Container,
-  type Dimension,
-  type Player,
-  type Vector3,
-} from "@minecraft/server";
+import { ItemLockMode, ItemStack, system, world, type Container, type Dimension, type Player, type Vector3 } from "@minecraft/server";
 import { Config } from "../config.js";
 import { Entities, Items, Props, Sounds } from "../ids.js";
 import { Safe } from "../helpers/safe.js";
 import { Text, Keys } from "../helpers/text.js";
 import { Sound } from "../helpers/sound.js";
 
-const SLOWNESS = "slowness";
-// Renewed every cycle; long enough to bridge a skipped tick, short enough to vanish soon after dropping.
-const SLOWNESS_TICKS = Config.CARRY_INTERVAL_TICKS * 3 + 10;
-const HOTBAR_SIZE = 9;
-// The entity is spawned this far above the feet so it settles onto the floor.
-const SPAWN_LIFT = 0.5;
-
-function isLongLog(item: ItemStack | undefined): item is ItemStack {
-  return item !== undefined && item.typeId === Items.LONG_LOG;
-}
-
-function isCarriedForm(item: ItemStack | undefined): item is ItemStack {
-  return isLongLog(item) && item.lockMode === ItemLockMode.slot;
-}
-
-function makeCarriedLog(): ItemStack {
-  const item = new ItemStack(Items.LONG_LOG, 1);
-  item.lockMode = ItemLockMode.slot;
-  item.keepOnDeath = true;
-  return item;
-}
-
-function isHotbarSlot(v: unknown): v is number {
-  return Safe.isInt(v) && v >= 0 && v < HOTBAR_SIZE;
-}
-
-function safeGetItem(inv: Container, slot: number): ItemStack | undefined {
-  try {
-    return inv.getItem(slot);
-  } catch {
-    return undefined;
-  }
-}
-
-function safeSetItem(inv: Container, slot: number, item: ItemStack | undefined): boolean {
-  try {
-    inv.setItem(slot, item);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function safeSelectedSlot(player: Player): number | undefined {
-  try {
-    const s = player.selectedSlotIndex;
-    return isHotbarSlot(s) ? s : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function safeYaw(player: Player): number | undefined {
-  try {
-    return player.getRotation().y;
-  } catch {
-    return undefined;
-  }
-}
-
 export class Carry {
+  private static readonly SLOWNESS = "slowness";
+  // Renewed every cycle; long enough to bridge a skipped tick, short enough to vanish soon after dropping.
+  private static readonly SLOWNESS_TICKS = Config.CARRY_INTERVAL_TICKS * 3 + 10;
+  private static readonly HOTBAR_SIZE = 9;
+  // The entity is spawned this far above the feet so it settles onto the floor.
+  private static readonly SPAWN_LIFT = 0.5;
+
+  private static isLongLog(item: ItemStack | undefined): item is ItemStack {
+    return item !== undefined && item.typeId === Items.LONG_LOG;
+  }
+
+  private static isCarriedForm(item: ItemStack | undefined): item is ItemStack {
+    return Carry.isLongLog(item) && item.lockMode === ItemLockMode.slot;
+  }
+
+  private static makeCarriedLog(): ItemStack {
+    const item = new ItemStack(Items.LONG_LOG, 1);
+    item.lockMode = ItemLockMode.slot;
+    item.keepOnDeath = true;
+    return item;
+  }
+
+  private static isHotbarSlot(v: unknown): v is number {
+    return Safe.isInt(v) && v >= 0 && v < Carry.HOTBAR_SIZE;
+  }
+
+  private static safeGetItem(inv: Container, slot: number): ItemStack | undefined {
+    try {
+      return inv.getItem(slot);
+    } catch {
+      return undefined;
+    }
+  }
+
+  private static safeSetItem(inv: Container, slot: number, item: ItemStack | undefined): boolean {
+    try {
+      inv.setItem(slot, item);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private static safeSelectedSlot(player: Player): number | undefined {
+    try {
+      const s = player.selectedSlotIndex;
+      return Carry.isHotbarSlot(s) ? s : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private static safeYaw(player: Player): number | undefined {
+    try {
+      return player.getRotation().y;
+    } catch {
+      return undefined;
+    }
+  }
+
   // player id → hotbar slot holding the carried log (mirrored in Props.PLAYER_CARRY_SLOT)
   private readonly slots = new Map<string, number>();
   private started = false;
 
-  start(): void {
+  public start(): void {
     if (this.started) return;
     this.started = true;
 
@@ -122,43 +113,43 @@ export class Carry {
   }
 
   // True only when the selected slot really holds the locked log (the map alone is not trusted).
-  isCarrying(player: Player): boolean {
+  public isCarrying(player: Player): boolean {
     const slot = this.carrySlotOf(player);
     if (slot === undefined) return false;
-    if (safeSelectedSlot(player) !== slot) return false;
+    if (Carry.safeSelectedSlot(player) !== slot) return false;
     const inv = Safe.inventory(player);
-    return inv !== undefined && isCarriedForm(safeGetItem(inv, slot));
+    return inv !== undefined && Carry.isCarriedForm(Carry.safeGetItem(inv, slot));
   }
 
   // Removes the carried log from the hand once it has been placed in the build.
-  consumeCarriedLog(player: Player): boolean {
+  public consumeCarriedLog(player: Player): boolean {
     if (!this.isCarrying(player)) return false;
     const slot = this.carrySlotOf(player);
     const inv = Safe.inventory(player);
     if (slot === undefined || !inv) return false;
-    if (!safeSetItem(inv, slot, undefined)) return false;
+    if (!Carry.safeSetItem(inv, slot, undefined)) return false;
     this.clearCarry(player);
     return true;
   }
 
   // Puts a locked log into the selected slot when it is empty and the player carries nothing.
-  giveCarriedLog(player: Player): boolean {
+  public giveCarriedLog(player: Player): boolean {
     const inv = Safe.inventory(player);
-    const selected = safeSelectedSlot(player);
+    const selected = Carry.safeSelectedSlot(player);
     if (!inv || selected === undefined) return false;
     if (this.liveCarrySlot(player, inv) !== undefined) return false;
-    if (safeGetItem(inv, selected) !== undefined) return false;
+    if (Carry.safeGetItem(inv, selected) !== undefined) return false;
     return this.placeCarriedLog(player, inv, selected);
   }
 
   // Spawns a ground log lying at `location` (feet position). False when the position cannot be read or
   // the spawn fails; the caller must then keep the item form.
-  spawnGroundLog(dimension: Dimension, location: Vector3, yaw?: number): boolean {
+  public spawnGroundLog(dimension: Dimension, location: Vector3, yaw?: number): boolean {
     if (!Safe.block(dimension, location)) return false;
     try {
       const entity = dimension.spawnEntity(Entities.GROUND_LOG, {
         x: location.x,
-        y: location.y + SPAWN_LIFT,
+        y: location.y + Carry.SPAWN_LIFT,
         z: location.z,
       });
       if (!entity.isValid) return false;
@@ -190,7 +181,7 @@ export class Carry {
   private liveCarrySlot(player: Player, inv: Container): number | undefined {
     const slot = this.carrySlotOf(player);
     if (slot === undefined) return undefined;
-    if (isLongLog(safeGetItem(inv, slot))) return slot;
+    if (Carry.isLongLog(Carry.safeGetItem(inv, slot))) return slot;
     this.clearCarry(player);
     return undefined;
   }
@@ -198,7 +189,7 @@ export class Carry {
   private persistedSlot(player: Player): number | undefined {
     try {
       const v = player.getDynamicProperty(Props.PLAYER_CARRY_SLOT);
-      return isHotbarSlot(v) ? v : undefined;
+      return Carry.isHotbarSlot(v) ? v : undefined;
     } catch {
       return undefined;
     }
@@ -222,7 +213,7 @@ export class Carry {
       // player gone
     }
     try {
-      player.removeEffect(SLOWNESS);
+      player.removeEffect(Carry.SLOWNESS);
     } catch {
       // player gone
     }
@@ -230,7 +221,7 @@ export class Carry {
 
   private applyWeight(player: Player): void {
     try {
-      player.addEffect(SLOWNESS, SLOWNESS_TICKS, {
+      player.addEffect(Carry.SLOWNESS, Carry.SLOWNESS_TICKS, {
         amplifier: Config.CARRY_SLOWNESS_AMPLIFIER,
         showParticles: false,
       });
@@ -241,8 +232,8 @@ export class Carry {
 
   // Writes a fresh locked log into `slot` and records the carry. Verifies the write before trusting it.
   private placeCarriedLog(player: Player, inv: Container, slot: number): boolean {
-    if (!safeSetItem(inv, slot, makeCarriedLog())) return false;
-    if (!isCarriedForm(safeGetItem(inv, slot))) return false;
+    if (!Carry.safeSetItem(inv, slot, Carry.makeCarriedLog())) return false;
+    if (!Carry.isCarriedForm(Carry.safeGetItem(inv, slot))) return false;
     this.setCarry(player, slot);
     return true;
   }
@@ -250,7 +241,7 @@ export class Carry {
   // Spawns a ground log at the player's feet, facing the player's yaw.
   private dropAtFeet(player: Player): boolean {
     try {
-      return this.spawnGroundLog(player.dimension, player.location, safeYaw(player));
+      return this.spawnGroundLog(player.dimension, player.location, Carry.safeYaw(player));
     } catch {
       return false;
     }
@@ -264,7 +255,7 @@ export class Carry {
     const player = Safe.player(playerId);
     if (!player) return;
     const inv = Safe.inventory(player);
-    const selected = safeSelectedSlot(player);
+    const selected = Carry.safeSelectedSlot(player);
     if (!inv || selected === undefined) return;
 
     if (this.liveCarrySlot(player, inv) !== undefined) {
@@ -272,7 +263,7 @@ export class Carry {
       Sound.to(player, Sounds.DENIED);
       return;
     }
-    if (safeGetItem(inv, selected) !== undefined) {
+    if (Carry.safeGetItem(inv, selected) !== undefined) {
       Text.send(player, Text.t(Keys.MSG_HAND_BUSY));
       Sound.to(player, Sounds.DENIED);
       return;
@@ -285,7 +276,7 @@ export class Carry {
     } catch (e) {
       // The item exists; undo it so the log is not duplicated.
       console.warn(`[scoutcamp] ground log remove: ${String(e)}`);
-      safeSetItem(inv, selected, undefined);
+      Carry.safeSetItem(inv, selected, undefined);
       this.clearCarry(player);
       return;
     }
@@ -302,20 +293,20 @@ export class Carry {
     if (slot === undefined) return;
     const inv = Safe.inventory(player);
     if (!inv) return;
-    const item = safeGetItem(inv, slot);
-    if (!isLongLog(item)) {
+    const item = Carry.safeGetItem(inv, slot);
+    if (!Carry.isLongLog(item)) {
       this.clearCarry(player);
       return;
     }
     // Spawn at the death location; the item has keepOnDeath so it is still in the slot.
     let spawned = false;
     try {
-      spawned = this.spawnGroundLog(player.dimension, player.location, safeYaw(player));
+      spawned = this.spawnGroundLog(player.dimension, player.location, Carry.safeYaw(player));
     } catch {
       spawned = false;
     }
     if (!spawned) return; // keep the item; the interval drops it after respawn
-    safeSetItem(inv, slot, undefined);
+    Carry.safeSetItem(inv, slot, undefined);
     this.clearCarry(player);
   }
 
@@ -326,12 +317,12 @@ export class Carry {
     if (slot === undefined) return;
     const inv = Safe.inventory(player);
     if (!inv) return; // inventory not ready: the interval retries
-    const item = safeGetItem(inv, slot);
-    if (!isLongLog(item)) {
+    const item = Carry.safeGetItem(inv, slot);
+    if (!Carry.isLongLog(item)) {
       this.clearCarry(player);
       return;
     }
-    if (safeSelectedSlot(player) === slot) {
+    if (Carry.safeSelectedSlot(player) === slot) {
       this.normalizeCarried(player, inv, slot, item);
       this.applyWeight(player);
       return;
@@ -364,12 +355,12 @@ export class Carry {
   private tickCarried(player: Player, inv: Container): void {
     const slot = this.carrySlotOf(player);
     if (slot === undefined) return;
-    const item = safeGetItem(inv, slot);
-    if (!isLongLog(item)) {
+    const item = Carry.safeGetItem(inv, slot);
+    if (!Carry.isLongLog(item)) {
       this.clearCarry(player); // consumed or lost outside our control
       return;
     }
-    const selected = safeSelectedSlot(player);
+    const selected = Carry.safeSelectedSlot(player);
     if (selected === undefined) return;
     if (selected !== slot) {
       this.dropCarried(player, inv, slot);
@@ -389,13 +380,13 @@ export class Carry {
       return;
     }
     for (let i = 0; i < size; i++) {
-      const item = safeGetItem(inv, i);
-      if (!isLongLog(item)) continue;
+      const item = Carry.safeGetItem(inv, i);
+      if (!Carry.isLongLog(item)) continue;
       const carrySlot = this.carrySlotOf(player);
-      if (i === carrySlot && isCarriedForm(item)) continue;
+      if (i === carrySlot && Carry.isCarriedForm(item)) continue;
 
       if (carrySlot === undefined) {
-        const selected = safeSelectedSlot(player);
+        const selected = Carry.safeSelectedSlot(player);
         if (selected === i) {
           // Already in hand, just not locked: lock it in place (surplus units are handled there).
           this.setCarry(player, i);
@@ -404,18 +395,18 @@ export class Carry {
           Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
           continue;
         }
-        if (selected !== undefined && safeGetItem(inv, selected) === undefined) {
+        if (selected !== undefined && Carry.safeGetItem(inv, selected) === undefined) {
           // Adopt it: create the carried form in the hand first, then take one unit off the stray stack.
           if (!this.placeCarriedLog(player, inv, selected)) continue;
           Sound.to(player, Sounds.LOG_HANDLE);
           Text.send(player, Text.t(Keys.MSG_LOG_TAKEN));
           if (item.amount <= 1) {
-            safeSetItem(inv, i, undefined);
+            Carry.safeSetItem(inv, i, undefined);
             continue;
           }
           const rest = item.clone();
           rest.amount = item.amount - 1;
-          if (!safeSetItem(inv, i, rest)) continue;
+          if (!Carry.safeSetItem(inv, i, rest)) continue;
           this.spillStack(player, inv, i, rest);
           continue;
         }
@@ -430,11 +421,11 @@ export class Carry {
     while (remaining > 0 && this.dropAtFeet(player)) remaining--;
     if (remaining === item.amount) return; // nothing spawned: keep the item, retry next cycle
     if (remaining === 0) {
-      safeSetItem(inv, slot, undefined);
+      Carry.safeSetItem(inv, slot, undefined);
     } else {
       const rest = item.clone();
       rest.amount = remaining;
-      safeSetItem(inv, slot, rest);
+      Carry.safeSetItem(inv, slot, rest);
     }
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
@@ -443,7 +434,7 @@ export class Carry {
   // Ground form first, then the slot is cleared.
   private dropCarried(player: Player, inv: Container, slot: number): void {
     if (!this.dropAtFeet(player)) return; // position not readable: keep the item, retry next cycle
-    safeSetItem(inv, slot, undefined);
+    Carry.safeSetItem(inv, slot, undefined);
     this.clearCarry(player);
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
@@ -461,7 +452,7 @@ export class Carry {
     fixed.amount = amount;
     fixed.lockMode = ItemLockMode.slot;
     fixed.keepOnDeath = true;
-    safeSetItem(inv, slot, fixed);
+    Carry.safeSetItem(inv, slot, fixed);
   }
 }
 

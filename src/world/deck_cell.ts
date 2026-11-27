@@ -31,12 +31,12 @@ export class DeckCell {
     public facing: Facing,
   ) {}
 
-  static empty(facing: Facing): DeckCell {
+  public static empty(facing: Facing): DeckCell {
     return new DeckCell("none", false, false, "none", 0, 0, facing);
   }
 
   // undefined when the block is not a deck block or its states have an unexpected shape
-  static fromBlock(block: Block, fallbackFacing: Facing): DeckCell | undefined {
+  public static fromBlock(block: Block, fallbackFacing: Facing): DeckCell | undefined {
     if (block.typeId !== Blocks.DECK) return undefined;
     try {
       const r = block.permutation.getAllStates();
@@ -57,11 +57,11 @@ export class DeckCell {
     }
   }
 
-  get isEmpty(): boolean {
+  public get isEmpty(): boolean {
     return this.joint === "none" && !this.beam && !this.lashed && this.joist === "none" && this.planks === 0 && this.nailed === 0;
   }
 
-  has(c: DeckContribution): boolean {
+  public has(c: DeckContribution): boolean {
     if (c.joint !== undefined && this.joint !== c.joint) return false;
     if (c.beam !== undefined && !this.beam) return false;
     if (c.lashed !== undefined && !this.lashed) return false;
@@ -71,7 +71,7 @@ export class DeckCell {
     return true;
   }
 
-  add(c: DeckContribution): this {
+  public add(c: DeckContribution): this {
     if (c.joint !== undefined) this.joint = c.joint;
     if (c.beam !== undefined) this.beam = true;
     if (c.lashed !== undefined) this.lashed = true;
@@ -81,7 +81,7 @@ export class DeckCell {
     return this;
   }
 
-  remove(c: DeckContribution): this {
+  public remove(c: DeckContribution): this {
     if (c.joint !== undefined) this.joint = "none";
     if (c.beam !== undefined) this.beam = false;
     if (c.lashed !== undefined) this.lashed = false;
@@ -92,7 +92,7 @@ export class DeckCell {
   }
 
   // Writes the cell to the world: a deck permutation, or air when nothing is left
-  applyTo(block: Block): boolean {
+  public applyTo(block: Block): boolean {
     try {
       if (this.isEmpty) {
         block.setType("minecraft:air");

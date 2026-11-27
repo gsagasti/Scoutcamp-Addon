@@ -6,29 +6,29 @@ import type { TentPiece } from "../pieces/tent.js";
 import type { Dimensions } from "../world/dimensions.js";
 
 export abstract class Layout {
-  abstract readonly id: string; // also the prefix of its text keys: scoutcamp.<id>.step.<n>
-  abstract readonly dims: Dimensions;
-  abstract readonly pieces: readonly Piece[];
-  abstract readonly stake: StakePiece;
-  abstract readonly tent: TentPiece;
+  public abstract readonly id: string; // also the prefix of its text keys: scoutcamp.<id>.step.<n>
+  public abstract readonly dims: Dimensions;
+  public abstract readonly pieces: readonly Piece[];
+  public abstract readonly stake: StakePiece;
+  public abstract readonly tent: TentPiece;
 
   private byIdMap: ReadonlyMap<string, Piece> | undefined;
 
-  get stepCount(): number {
+  public get stepCount(): number {
     return this.pieces.reduce((max, p) => Math.max(max, p.step), 0);
   }
 
-  byId(id: string): Piece | undefined {
+  public byId(id: string): Piece | undefined {
     this.byIdMap ??= new Map(this.pieces.map((p) => [p.id, p]));
     return this.byIdMap.get(id);
   }
 
-  ofStep(step: number): Piece[] {
+  public ofStep(step: number): Piece[] {
     return this.pieces.filter((p) => p.step === step);
   }
 
   // The item the player must use in a step (undefined for steps checked against the world, like holes)
-  stepItem(step: number): string | undefined {
+  public stepItem(step: number): string | undefined {
     return this.ofStep(step)[0]?.consumes;
   }
 }

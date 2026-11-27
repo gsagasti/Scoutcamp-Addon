@@ -1,13 +1,13 @@
 // A post: scoutcamp:post blocks from the hole up to below the deck, plus the notched tip in the deck cell
 import { BlockPermutation } from "@minecraft/server";
 import type { Build } from "../build.js";
-import { Vec } from "../helpers/safe.js";
+import { Vec } from "../helpers/vec.js";
 import { Blocks, BlockStates } from "../ids.js";
 import { LogPiece } from "./log_piece.js";
 import { Piece, type CellRead } from "./piece.js";
 
 export class PostPiece extends LogPiece {
-  readonly kind = "post";
+  public readonly kind = "post";
 
   constructor(
     index: number,

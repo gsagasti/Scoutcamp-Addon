@@ -30,32 +30,32 @@ export interface StepProgress {
 }
 
 export class Build {
-  readonly frame: Frame;
+  public readonly frame: Frame;
   private readonly placedSet: Set<string>;
 
   constructor(
-    readonly data: BuildData,
-    readonly layout: Layout,
+    public readonly data: BuildData,
+    public readonly layout: Layout,
   ) {
     this.frame = new Frame(data.origin, data.facing, layout.dims);
     this.placedSet = new Set(data.placed);
   }
 
-  get id(): string {
+  public get id(): string {
     return this.data.id;
   }
 
-  get dimensionId(): string {
+  public get dimensionId(): string {
     return this.data.dimension;
   }
 
-  dimension(): Dimension | undefined {
+  public dimension(): Dimension | undefined {
     return Safe.dimension(this.data.dimension);
   }
 
   // ---- state ----
 
-  isPlaced(pieceId: string): boolean {
+  public isPlaced(pieceId: string): boolean {
     return this.placedSet.has(pieceId);
   }
 
@@ -68,16 +68,16 @@ export class Build {
     return true;
   }
 
-  placedPieces(): Piece[] {
+  public placedPieces(): Piece[] {
     return this.layout.pieces.filter((p) => this.placedSet.has(p.id));
   }
 
-  get isFinished(): boolean {
+  public get isFinished(): boolean {
     return this.progress().step > this.layout.stepCount;
   }
 
   // The current step is the first one with a pending piece, so removing a piece moves the build back
-  progress(): StepProgress {
+  public progress(): StepProgress {
     for (let step = 1; step <= this.layout.stepCount; step++) {
       const pieces = this.layout.ofStep(step);
       const done = pieces.filter((p) => this.placedSet.has(p.id)).length;
@@ -86,16 +86,16 @@ export class Build {
     return { step: this.layout.stepCount + 1, done: 1, total: 1 };
   }
 
-  currentStep(): number {
+  public currentStep(): number {
     return this.progress().step;
   }
 
-  pendingPieces(step: number): Piece[] {
+  public pendingPieces(step: number): Piece[] {
     return this.layout.ofStep(step).filter((p) => !this.placedSet.has(p.id));
   }
 
   // The latest placed step, as the disassembly order sees it (nails count with their board)
-  highestEffectiveStep(): { step: number; kind: string } {
+  public highestEffectiveStep(): { step: number; kind: string } {
     let step = 0;
     let kind = "stake";
     for (const p of this.placedPieces()) {
@@ -108,7 +108,7 @@ export class Build {
   }
 
   // Pieces (placed or not) that occupy a world cell
-  piecesAt(cell: CellPos): Piece[] {
+  public piecesAt(cell: CellPos): Piece[] {
     const out: Piece[] = [];
     for (const p of this.layout.pieces) {
       for (const c of p.cells) {
@@ -122,14 +122,14 @@ export class Build {
     return out;
   }
 
-  toJSON(): string {
+  public toJSON(): string {
     return JSON.stringify(this.data);
   }
 
   // ---- operations ----
 
   // Writes the piece into the world and records it. Tells the actor when the spot is blocked.
-  place(piece: Piece, actor?: Player): boolean {
+  public place(piece: Piece, actor?: Player): boolean {
     const before = this.progress();
     const result = piece.canPlace(this);
     if (result !== "ok") {
@@ -152,7 +152,7 @@ export class Build {
 
   // Removes a placed piece (and whatever comes off with it), returns the material, re-evaluates the step.
   // Removing the stake cancels the whole build.
-  remove(piece: Piece, actor?: Player): void {
+  public remove(piece: Piece, actor?: Player): void {
     const before = this.progress();
     if (piece === this.layout.stake) {
       this.cancel(actor);
@@ -184,7 +184,7 @@ export class Build {
 
   // Debug: erase every placed piece from the world and forget the build. Also sweeps any addon block left in
   // the build's cells and the tent entity, so a build that lost track of its pieces still comes out clean.
-  destroy(): void {
+  public destroy(): void {
     for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
     this.layout.tent.erase(this);
     const dim = this.dimension();
@@ -201,7 +201,7 @@ export class Build {
 
   // Compares the saved state with the world (spec section 12). Holes and ladders are counted from the world,
   // other missing pieces are given up as lost. Unreadable cells leave the build untouched.
-  syncWithWorld(actor?: Player): boolean {
+  public syncWithWorld(actor?: Player): boolean {
     const before = this.progress();
     let changed = false;
     for (const piece of this.layout.pieces) {
@@ -240,7 +240,7 @@ export class Build {
   }
 
   // Debug "skip": every pending piece of the current step goes in, no materials needed
-  forceStep(operator?: Player): number {
+  public forceStep(operator?: Player): number {
     const before = this.progress();
     if (before.step > this.layout.stepCount) return 0;
     let n = 0;

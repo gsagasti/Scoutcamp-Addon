@@ -4,7 +4,8 @@ import { system, world, type Block, type ItemStack, type Player, type RawMessage
 import type { Build } from "../build.js";
 import { Config } from "../config.js";
 import { Inventory } from "../helpers/inventory.js";
-import { Safe, Vec } from "../helpers/safe.js";
+import { Safe } from "../helpers/safe.js";
+import { Vec } from "../helpers/vec.js";
 import { Keys, Text } from "../helpers/text.js";
 import { Blocks, Items } from "../ids.js";
 import { NailPiece } from "../pieces/nail.js";
@@ -14,12 +15,11 @@ import { carry } from "./carry.js";
 import { hud } from "./hud.js";
 import { preview } from "./preview.js";
 
-const USE_RANGE_TO_BUILD = 14; // a build counts as "near" when the player is within this distance of its center
-
 export class Builder {
+  private static readonly USE_RANGE_TO_BUILD = 14; // a build counts as "near" when the player is within this distance of its center
   private readonly lastUseTick = new Map<string, number>();
 
-  start(): void {
+  public start(): void {
     world.afterEvents.itemUse.subscribe((ev) => {
       Safe.guarded("builder.itemUse", () => {
         if (ev.source.isValid) this.handleUse(ev.source, ev.itemStack);
@@ -77,7 +77,7 @@ export class Builder {
   }
 
   private nearestBuild(player: Player): Build | undefined {
-    return store.nearest(player.dimension.id, player.location, USE_RANGE_TO_BUILD, true);
+    return store.nearest(player.dimension.id, player.location, Builder.USE_RANGE_TO_BUILD, true);
   }
 
   // Both itemUse (air) and playerInteractWithBlock (block) can fire for one click: handle the first only
@@ -113,7 +113,7 @@ export class Builder {
   }
 
   // Places the piece and takes the materials from the player
-  placeWithMaterials(build: Build, piece: Piece, player: Player): void {
+  public placeWithMaterials(build: Build, piece: Piece, player: Player): void {
     if (!build.place(piece, player)) return;
     switch (piece.consumes) {
       case undefined:
@@ -131,7 +131,7 @@ export class Builder {
   }
 
   // The pending piece closest to the player's line of sight (up to USE_RAY_MAX_DISTANCE, cut at the first block hit)
-  pickByAim(player: Player, build: Build, candidates: Piece[]): Piece | undefined {
+  public pickByAim(player: Player, build: Build, candidates: Piece[]): Piece | undefined {
     let head: Vector3;
     let dir: Vector3;
     try {

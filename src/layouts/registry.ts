@@ -5,13 +5,13 @@ import { SmallTentLayout } from "./small_tent.js";
 export class Layouts {
   private static readonly all: readonly Layout[] = [new SmallTentLayout()];
 
-  static get default(): Layout {
+  public static get default(): Layout {
     const first = Layouts.all[0];
     if (!first) throw new Error("no layouts registered");
     return first;
   }
 
-  static byId(id: string): Layout | undefined {
+  public static byId(id: string): Layout | undefined {
     return Layouts.all.find((l) => l.id === id);
   }
 }

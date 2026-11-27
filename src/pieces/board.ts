@@ -1,6 +1,6 @@
 // A board: half a block wide, running along u on top of the joists. Two per row (halves "a" and "b").
 import type { Build } from "../build.js";
-import { Vec } from "../helpers/safe.js";
+import { Vec } from "../helpers/vec.js";
 import { Items, Sounds } from "../ids.js";
 import { DeckPx } from "../world/deck_cell.js";
 import type { LocalBox, LocalCell } from "../world/dimensions.js";
@@ -11,7 +11,7 @@ export type BoardHalf = "a" | "b";
 
 export class BoardPiece extends DeckPiece {
   // Outline of a board or of its nails: the half of the row it occupies, between the joists and its top
-  static box(cells: readonly LocalCell[], half: BoardHalf, topPx: number): LocalBox | undefined {
+  public static box(cells: readonly LocalCell[], half: BoardHalf, topPx: number): LocalBox | undefined {
     const first = cells[0];
     const last = cells[cells.length - 1];
     if (!first || !last) return undefined;
@@ -19,14 +19,14 @@ export class BoardPiece extends DeckPiece {
     return { uMin: first.u, uMax: last.u + 1, vMin, vMax: vMin + 0.5, yMin: first.y + DeckPx.JOIST_TOP / 16, yMax: first.y + topPx / 16 };
   }
 
-  readonly kind = "board";
-  override readonly consumes = Items.BOARD;
-  override readonly returns = Items.BOARD;
-  override readonly sound = Sounds.PLACE_BOARD;
+  public readonly kind = "board";
+  public override readonly consumes = Items.BOARD;
+  public override readonly returns = Items.BOARD;
+  public override readonly sound = Sounds.PLACE_BOARD;
 
   constructor(
-    readonly v: number,
-    readonly half: BoardHalf,
+    public readonly v: number,
+    public readonly half: BoardHalf,
     uMin: number,
     uMax: number,
     deckY: number,
@@ -40,17 +40,17 @@ export class BoardPiece extends DeckPiece {
     );
   }
 
-  get nailId(): string {
+  public get nailId(): string {
     return `nail_v${this.v}_${this.half}`;
   }
 
   // Its nails come off with it (and are lost)
-  override removedWith(build: Build): Piece[] {
+  public override removedWith(build: Build): Piece[] {
     const nail = build.layout.byId(this.nailId);
     return nail && build.isPlaced(nail.id) ? [nail, this] : [this];
   }
 
-  override outline(): LocalBox | undefined {
+  public override outline(): LocalBox | undefined {
     return BoardPiece.box(this.cells, this.half, DeckPx.BOARD_TOP);
   }
 }

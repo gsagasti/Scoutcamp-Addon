@@ -23,13 +23,13 @@ export class Frame {
   };
 
   constructor(
-    readonly origin: CellPos,
-    readonly facing: Facing,
-    readonly dims: Dimensions,
+    public readonly origin: CellPos,
+    public readonly facing: Facing,
+    public readonly dims: Dimensions,
   ) {}
 
   // Bedrock yaw: 0 = south (+z), 90 = west (-x), ±180 = north (-z), -90 = east (+x)
-  static facingFromYaw(yaw: number): Facing {
+  public static facingFromYaw(yaw: number): Facing {
     let a = yaw % 360;
     if (a < -180) a += 360;
     if (a > 180) a -= 360;
@@ -40,7 +40,7 @@ export class Frame {
   }
 
   // Yaw (degrees) an entity needs to look along a facing
-  static yawOf(f: Facing): number {
+  public static yawOf(f: Facing): number {
     switch (f) {
       case "south":
         return 0;
@@ -53,7 +53,7 @@ export class Frame {
     }
   }
 
-  static isFacing(v: unknown): v is Facing {
+  public static isFacing(v: unknown): v is Facing {
     return typeof v === "string" && (Frame.FACINGS as readonly string[]).includes(v);
   }
 
@@ -62,7 +62,7 @@ export class Frame {
   }
 
   // Integer world cell for an integer local cell
-  cell(c: LocalCell): CellPos {
+  public cell(c: LocalCell): CellPos {
     const a = this.axes;
     const du = c.u - this.dims.stake.u;
     const dv = c.v - this.dims.stake.v;
@@ -76,7 +76,7 @@ export class Frame {
   // Fractional world point for a fractional local point. Local cell c spans [c, c+1) and maps to world cell
   // w = origin + s*(c - stake) spanning [w, w+1); along an axis with sign s = -1 the fraction flips, which is
   // the same as adding 1 to s*(l - stake).
-  point(p: LocalCell): Vector3 {
+  public point(p: LocalCell): Vector3 {
     const a = this.axes;
     const du = p.u - this.dims.stake.u;
     const dv = p.v - this.dims.stake.v;
@@ -92,7 +92,7 @@ export class Frame {
   }
 
   // Fractional local coordinates of a world point (inverse of point())
-  localOf(w: Vector3): LocalCell {
+  public localOf(w: Vector3): LocalCell {
     const a = this.axes;
     const sx = a.right.x + a.forward.x;
     const sz = a.right.z + a.forward.z;
@@ -104,7 +104,7 @@ export class Frame {
   }
 
   // Axis-aligned world box (inclusive integer cells) of the validation volume
-  volumeBox(): { min: CellPos; max: CellPos } {
+  public volumeBox(): { min: CellPos; max: CellPos } {
     const v = this.dims.volume;
     const a = this.cell({ u: v.uMin, v: v.vMin, y: v.yMin });
     const b = this.cell({ u: v.uMax, v: v.vMax, y: v.yMax });
@@ -115,7 +115,7 @@ export class Frame {
   }
 
   // World-space box of a fractional local box (handles axis flips)
-  worldBox(b: LocalBox): { min: Vector3; max: Vector3 } {
+  public worldBox(b: LocalBox): { min: Vector3; max: Vector3 } {
     const a = this.point({ u: b.uMin, v: b.vMin, y: b.yMin });
     const c = this.point({ u: b.uMax, v: b.vMax, y: b.yMax });
     return {
@@ -125,7 +125,7 @@ export class Frame {
   }
 
   // Center of the platform at a given local y
-  platformCenter(y: number): Vector3 {
+  public platformCenter(y: number): Vector3 {
     const f = this.dims.footprint;
     return this.point({ u: (f.uMin + f.uMax + 1) / 2, v: (f.vMin + f.vMax + 1) / 2, y });
   }

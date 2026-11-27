@@ -7,10 +7,9 @@ import { Items, ScriptEvents } from "../ids.js";
 import { store } from "../store.js";
 import { carry } from "./carry.js";
 
-const NEAR = 32;
-
 export class Debug {
-  start(): void {
+  private static readonly NEAR = 32;
+  public start(): void {
     system.afterEvents.scriptEventReceive.subscribe(
       (ev) => {
         Safe.guarded("debug.command", () => {
@@ -40,7 +39,7 @@ export class Debug {
         this.give(player, Items.PLAN, 1);
         return Text.send(player, Text.t(Keys.DEBUG_PLAN));
       case ScriptEvents.SKIP: {
-        const build = store.nearest(player.dimension.id, player.location, NEAR, true);
+        const build = store.nearest(player.dimension.id, player.location, Debug.NEAR, true);
         if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
         build.forceStep(player);
         return Text.send(player, Text.t(Keys.DEBUG_SKIPPED));
@@ -63,7 +62,7 @@ export class Debug {
   }
 
   private nearestBuild(player: Player): Build | undefined {
-    return store.nearest(player.dimension.id, player.location, NEAR, false);
+    return store.nearest(player.dimension.id, player.location, Debug.NEAR, false);
   }
 
   private give(player: Player, itemId: string, amount: number): void {
