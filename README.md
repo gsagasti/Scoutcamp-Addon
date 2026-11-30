@@ -78,7 +78,7 @@ Regenerar texturas provisorias: `npm run textures`.
 4. **Travesaños** 0/2: con un tronco largo, usarlo mirando la marca sobre cada par de bases.
 5. **Amarres** 0/4: usar la soga sobre la punta de cada base.
 6. **Clavaderas** 0/3: usar una clavadera mirando cada marca cruzada a los travesaños.
-7. **Escaleras** 0/3: poner 3 escaleras de mano vanilla en las celdas marcadas, contra la base.
+7. **Escaleras** 0/3: poner 3 escaleras de mano vanilla en las celdas marcadas, contra el frente de la base, al lado de la estaca.
 8. **Tablas** 0/8: usar una tabla mirando la marca; van una tras otra (se marca solo la siguiente).
 9. **Clavado** 0/8: con el martillo en la mano y 3 clavos en el inventario, usarlo sobre la tabla marcada.
 10. **Carpa**: usar la carpa enrollada cerca de la plataforma. Después, poner una cama vanilla adentro y dormir.
@@ -131,6 +131,8 @@ Tronco
 - [ ] Un tronco en el suelo sigue ahí después de 10 minutos y de volver a entrar al mundo.
 - [ ] Morir cargando deja el tronco en el lugar de la muerte.
 - [ ] El jugador camina más lento mientras carga.
+- [ ] Los troncos del suelo no caen uno sobre otro (se separan 1,5 bloques).
+- [ ] Con el martillo en la mano y clavos en el inventario se clava; con clavos en la mano no.
 - [ ] En tercera persona el tronco se ve sobre el hombro derecho y no se mueve con el brazo; en primera persona queda a un costado (los valores están en `Scoutcamp_RP/animations/long_log.animation.json`).
 
 Estructura
@@ -152,7 +154,7 @@ Carpa y dormir
 Carpa grande y Libro de Oro
 - [ ] Al terminar la carpa chica llega el mensaje de la página nueva y el plano de la carpa grande.
 - [ ] El plano grande muestra la huella de 4x7 y la obra se arma con los mismos 10 pasos; la clavadera cruza los tres travesaños.
-- [ ] La carpa grande entra en la plataforma y tiene los frentes abiertos del lado de la escalera.
+- [ ] La carpa grande entra en la plataforma y tiene los frentes abiertos hacia la estaca y la escalera.
 - [ ] En el libro figura la carpa chica terminada 1 vez y la grande desbloqueada.
 - [ ] De noche no aparecen mobs hostiles cerca de una carpa terminada.
 

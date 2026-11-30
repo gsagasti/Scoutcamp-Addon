@@ -16,7 +16,7 @@ Fixed when the plan is staked, from the player's cardinal facing:
 - World cell of (u,v,y) = origin + (u-1)*right + (v+1)*forward + (0,y,0).
 - Facing vectors (world x,z): north fwd(0,-1) right(1,0); east fwd(1,0) right(0,1);
   south fwd(0,1) right(-1,0); west fwd(-1,0) right(0,-1).
-- Small tent footprint 4x4: u 0..3, v 0..3; arches at v=0 and v=3. Big tent 4x7: v 0..6, arches at v=0, 3, 6 (6 posts, 3 beams, 7 board rows, joists 7 long). Ladder cells (u=-1, v=0, y=0..2). Validation volume u -1..3, v -1..vMax, y -1..5.
+- Small tent footprint 4x4: u 0..3, v 0..3; arches at v=0 and v=3. Big tent 4x7: v 0..6, arches at v=0, 3, 6 (6 posts, 3 beams, 7 board rows, joists 7 long). Ladder cells (u=0, v=-1, y=0..2): in front of the first post, in the row of the stake, so climbing up leads into the tent's open front. Validation volume u -1..3, v -1..vMax, y -1..5.
 - Every layout declares `mobFreeRadius` (24 small, 32 big): once finished, hostile mobs spawning naturally within that distance of the platform center are removed.
 
 ## Pieces (ids used in `placed[]`)
@@ -29,9 +29,9 @@ Fixed when the plan is staked, from the player's cardinal facing:
 | 4 | `beam_v0`, `beam_v3` | (0..3, v, 2) | deck beam=true |
 | 5 | `lash_0..3` | corner (cu,cv,2) | deck lashed=true |
 | 6 | `joist_u0` (center), `joist_u1` (offset), `joist_u3` (center) | (u, 0..3, 2) | deck joist=center/offset |
-| 7 | `ladder_0..2` | (-1,0,y) | vanilla `minecraft:ladder` – counted from the world |
+| 7 | `ladder_0..2` | (0,-1,y) | vanilla `minecraft:ladder` – counted from the world; front toward -v |
 | 8 | `board_v{0..3}_a`, `board_v{0..3}_b` | (0..3, v, 2) | deck planks bit a=1, b=2 |
-| 9 | `nail_v{0..3}_a`, `nail_v{0..3}_b` | same as its board | deck nailed bit a=1, b=2 |
+| 9 | `nail_v{0..3}_a`, `nail_v{0..3}_b` | same as its board | deck nailed bit a=1, b=2; tool = hammer in hand, 3 nails taken from the inventory |
 | 10 | `tent` | – | entity `scoutcamp:tent` (`scoutcamp:big_tent` for the big one) |
 
 Boards and nails are *sequential*: only the first pending piece of the step is marked and placeable. The tent needs no aim: using the rolled tent anywhere near the build is enough.
@@ -90,7 +90,7 @@ persistent, fire_immune. No despawn component. No `minecraft:interact` (pick-up 
 
 ### `scoutcamp:tent`
 Same inanimate components but physics has_collision false, has_gravity false, collision_box width 0.6 height 0.6.
-Spawned at the RIDGE: y = deck floor + 3, yaw = build forward + 90 so the ridge runs along u and the open ends face the ladder side. While the tent stands the stake block is removed (it comes back when the tent is taken down). Geometry `geometry.scoutcamp.tent`: two inclined planes forming a
+Spawned at the RIDGE: y = deck floor + 3, yaw = build forward, so the ridge runs along v and the open ends face the front (stake, ladder) and the back. While the tent stands the stake block is removed (it comes back when the tent is taken down). Geometry `geometry.scoutcamp.tent`: two inclined planes forming a
 triangle, ridge at model y=0, feet at y=-48 px, spanning x -32..32 (4 blocks wide) and z -32..32 (4 blocks long,
 ridge runs along z = local v). Front/back (±z) open. Texture textures/entity/tent.png (olive canvas).
 
@@ -100,6 +100,8 @@ Same components (type_family also "scoutcamp_tent"), geometry `geometry.scoutcam
 `tools/gen-tent-geo.mjs` (atlas layout shared with the texture generator in `tools/tent-atlas.mjs`).
 
 ### Attachable `scoutcamp:long_log`
+Visibility per view is done in the animations (`c.is_first_person` exists only in the attachable's own scripts, not in render
+controllers): the first-person animation scales `log_tp` to 0, the third-person one scales `log_fp` to 0. Render controller: the simple one.
 RP only (`attachables/long_log.attachable.json`, format 1.10.0): while the item is held it is drawn as a log instead of the icon.
 Geometry `geometry.scoutcamp.long_log_held` (texture `textures/entity/ground_log`, same UV layout as the ground log; the 64x8x8 cube is
 modelled along x and turned 90° about y at cube level so it lies along z). Two drawn bones:

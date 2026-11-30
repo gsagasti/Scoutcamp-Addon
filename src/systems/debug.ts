@@ -68,7 +68,6 @@ export class Debug {
   private kit(player: Player, layout: Layout): void {
     this.give(player, layout.planItem, 1);
     this.give(player, Items.GOLDEN_BOOK, 1);
-    this.give(player, Items.HAMMER, 1);
     this.give(player, "minecraft:iron_shovel", 1);
     const logs = layout.materials().get(Items.LONG_LOG) ?? 0;
     for (const [id, n] of layout.materials()) if (id !== Items.LONG_LOG) this.give(player, id, n);

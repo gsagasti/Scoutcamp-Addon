@@ -43,8 +43,8 @@ export class TentPiece extends Piece {
   public override write(build: Build): boolean {
     const dim = build.dimension();
     if (!dim) return false;
-    // The model's ridge runs along its z axis; +90 turns it along u so the open ends face the ladder side
-    const yaw = Frame.yawOf(build.data.facing) + 90;
+    // The model's ridge runs along its z axis = local v: the open ends face the front (stake and ladder) and the back
+    const yaw = Frame.yawOf(build.data.facing);
     try {
       const entity = dim.spawnEntity(this.entityId, this.ridge(build), { initialRotation: yaw });
       entity.setRotation({ x: 0, y: yaw });

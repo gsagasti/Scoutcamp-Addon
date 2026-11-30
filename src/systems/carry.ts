@@ -59,12 +59,14 @@ export class Carry {
     return this.placeCarriedLog(player, inv, selected);
   }
 
-  // Spawns a ground log lying at `location` (feet position). False when the position cannot be read or the
-  // spawn fails; the caller must then keep the item form.
+  // Spawns a ground log lying at `location` (feet position), or at the nearest free spot around it so logs never
+  // pile up on one another. False when the position cannot be read or the spawn fails; the caller must then
+  // keep the item form.
   public spawnGroundLog(dimension: Dimension, location: Vector3, yaw?: number): boolean {
-    if (!Safe.block(dimension, location)) return false;
+    const at = this.freeSpotNear(dimension, location);
+    if (!at) return false;
     try {
-      const entity = dimension.spawnEntity(Entities.GROUND_LOG, { x: location.x, y: location.y + 0.5, z: location.z }); // dropped from slightly above so it settles
+      const entity = dimension.spawnEntity(Entities.GROUND_LOG, { x: at.x, y: at.y + 0.5, z: at.z }); // dropped from slightly above so it settles
       if (!entity.isValid) return false;
       if (yaw !== undefined) entity.setRotation({ x: 0, y: yaw });
       return true;
@@ -72,6 +74,22 @@ export class Carry {
       console.warn(`[scoutcamp] spawnGroundLog: ${String(e)}`);
       return false;
     }
+  }
+
+  // The spot itself, then a ring of 8 at 1.5 blocks, then one at 3: the first with no other ground log within 1.2
+  private freeSpotNear(dimension: Dimension, location: Vector3): Vector3 | undefined {
+    const candidates = [location];
+    for (const r of [1.5, 3])
+      for (let i = 0; i < 8; i++) candidates.push({ x: location.x + Math.cos((i * Math.PI) / 4) * r, y: location.y, z: location.z + Math.sin((i * Math.PI) / 4) * r });
+    for (const c of candidates) {
+      if (!Safe.block(dimension, c)) continue;
+      try {
+        if (dimension.getEntities({ type: Entities.GROUND_LOG, location: c, maxDistance: 1.2 }).length === 0) return c;
+      } catch {
+        return c;
+      }
+    }
+    return undefined;
   }
 
   // ---- helpers around the API ----
@@ -298,9 +316,12 @@ export class Carry {
     let remaining = Math.max(1, item.amount);
     while (remaining > 0 && this.dropAtFeet(player)) remaining--;
     if (remaining === item.amount) return; // nothing spawned: keep the item, retry next cycle
-    const rest = item.clone();
-    rest.amount = remaining;
-    Carry.setItem(inv, slot, remaining === 0 ? undefined : rest);
+    let rest: ItemStack | undefined;
+    if (remaining > 0) {
+      rest = item.clone();
+      rest.amount = remaining; // never 0: the API rejects it, and the slot would keep spilling forever
+    }
+    Carry.setItem(inv, slot, rest);
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
   }

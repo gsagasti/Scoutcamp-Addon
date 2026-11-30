@@ -11,6 +11,7 @@ export class NailPiece extends DeckPiece {
   public readonly kind = "nail";
   public override readonly consumes = Items.NAIL;
   public override readonly unitsConsumed = NailPiece.PER_BOARD;
+  public override readonly tool = Items.HAMMER;
   public override readonly sequential = true;
   public override readonly sound = Sounds.NAIL;
   public readonly boardId: string;

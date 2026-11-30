@@ -1,4 +1,4 @@
-// A vanilla ladder the player places against a post. Counted from the world.
+// A vanilla ladder the player places against the front of a post, in the row of the stake. Counted from the world.
 import { BlockPermutation } from "@minecraft/server";
 import type { Build } from "../build.js";
 import { Blocks, Items } from "../ids.js";
@@ -15,9 +15,9 @@ export class LadderPiece extends Piece {
     super(`ladder_${y}`, 7, [{ u, v, y }], { u: u + 0.5, v: v + 0.5, y: y + 0.5 });
   }
 
-  // Vanilla facing_direction (2 north, 3 south, 4 west, 5 east) is where the ladder's front points: away from the post at +u
+  // Vanilla facing_direction (2 north, 3 south, 4 west, 5 east) is where the ladder's front points: away from the post at +v
   public static facingDirection(facing: Facing): number {
-    return { north: 4, east: 2, south: 5, west: 3 }[facing];
+    return { north: 3, east: 4, south: 2, west: 5 }[facing];
   }
 
   protected writeCell(r: CellRead, build: Build): boolean {

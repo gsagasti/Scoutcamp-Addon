@@ -443,8 +443,14 @@ var Piece = class _Piece {
   // item used up when placed
   unitsConsumed = 1;
   // how many of it (nails: three per board)
+  tool = void 0;
+  // item that must be in hand instead of the consumed one (the hammer)
   returns = void 0;
   // item given back when removed
+  // The item to hold to place this piece
+  get heldItem() {
+    return this.tool ?? this.consumes;
+  }
   countedFromWorld = false;
   // holes and ladders: the world says whether they are placed
   sequential = false;
@@ -568,7 +574,7 @@ var TentPiece = class extends Piece {
   write(build) {
     const dim = build.dimension();
     if (!dim) return false;
-    const yaw = Frame.yawOf(build.data.facing) + 90;
+    const yaw = Frame.yawOf(build.data.facing);
     try {
       const entity = dim.spawnEntity(this.entityId, this.ridge(build), { initialRotation: yaw });
       entity.setRotation({ x: 0, y: yaw });
@@ -788,12 +794,14 @@ var Carry = class _Carry {
     if (!inv || selected === void 0 || this.liveCarrySlot(player, inv) !== void 0 || _Carry.item(inv, selected) !== void 0) return false;
     return this.placeCarriedLog(player, inv, selected);
   }
-  // Spawns a ground log lying at `location` (feet position). False when the position cannot be read or the
-  // spawn fails; the caller must then keep the item form.
+  // Spawns a ground log lying at `location` (feet position), or at the nearest free spot around it so logs never
+  // pile up on one another. False when the position cannot be read or the spawn fails; the caller must then
+  // keep the item form.
   spawnGroundLog(dimension, location, yaw) {
-    if (!Safe.block(dimension, location)) return false;
+    const at = this.freeSpotNear(dimension, location);
+    if (!at) return false;
     try {
-      const entity = dimension.spawnEntity(Entities.GROUND_LOG, { x: location.x, y: location.y + 0.5, z: location.z });
+      const entity = dimension.spawnEntity(Entities.GROUND_LOG, { x: at.x, y: at.y + 0.5, z: at.z });
       if (!entity.isValid) return false;
       if (yaw !== void 0) entity.setRotation({ x: 0, y: yaw });
       return true;
@@ -801,6 +809,21 @@ var Carry = class _Carry {
       console.warn(`[scoutcamp] spawnGroundLog: ${String(e)}`);
       return false;
     }
+  }
+  // The spot itself, then a ring of 8 at 1.5 blocks, then one at 3: the first with no other ground log within 1.2
+  freeSpotNear(dimension, location) {
+    const candidates = [location];
+    for (const r of [1.5, 3])
+      for (let i = 0; i < 8; i++) candidates.push({ x: location.x + Math.cos(i * Math.PI / 4) * r, y: location.y, z: location.z + Math.sin(i * Math.PI / 4) * r });
+    for (const c of candidates) {
+      if (!Safe.block(dimension, c)) continue;
+      try {
+        if (dimension.getEntities({ type: Entities.GROUND_LOG, location: c, maxDistance: 1.2 }).length === 0) return c;
+      } catch {
+        return c;
+      }
+    }
+    return void 0;
   }
   // ---- helpers around the API ----
   static isLongLog(item) {
@@ -1000,9 +1023,12 @@ var Carry = class _Carry {
     let remaining = Math.max(1, item.amount);
     while (remaining > 0 && this.dropAtFeet(player)) remaining--;
     if (remaining === item.amount) return;
-    const rest = item.clone();
-    rest.amount = remaining;
-    _Carry.setItem(inv, slot, remaining === 0 ? void 0 : rest);
+    let rest;
+    if (remaining > 0) {
+      rest = item.clone();
+      rest.amount = remaining;
+    }
+    _Carry.setItem(inv, slot, rest);
     Sound.to(player, Sounds.LOG_HANDLE);
     Text.send(player, Text.t(Keys.MSG_LOG_DROPPED));
   }
@@ -1173,9 +1199,9 @@ var LadderPiece = class _LadderPiece extends Piece {
   constructor(u, v, y) {
     super(`ladder_${y}`, 7, [{ u, v, y }], { u: u + 0.5, v: v + 0.5, y: y + 0.5 });
   }
-  // Vanilla facing_direction (2 north, 3 south, 4 west, 5 east) is where the ladder's front points: away from the post at +u
+  // Vanilla facing_direction (2 north, 3 south, 4 west, 5 east) is where the ladder's front points: away from the post at +v
   static facingDirection(facing) {
-    return { north: 4, east: 2, south: 5, west: 3 }[facing];
+    return { north: 3, east: 4, south: 2, west: 5 }[facing];
   }
   writeCell(r, build) {
     try {
@@ -1226,6 +1252,7 @@ var NailPiece = class _NailPiece extends DeckPiece {
   kind = "nail";
   consumes = Items.NAIL;
   unitsConsumed = _NailPiece.PER_BOARD;
+  tool = Items.HAMMER;
   sequential = true;
   sound = Sounds.NAIL;
   boardId;
@@ -1316,14 +1343,18 @@ var Layout = class {
   ofStep(step) {
     return this.pieces.filter((p) => p.step === step);
   }
-  // The item the player must use in a step (undefined for steps checked against the world, like holes)
+  // The item the player must hold in a step (undefined for steps checked against the world, like holes)
   stepItem(step) {
-    return this.ofStep(step)[0]?.consumes;
+    return this.ofStep(step)[0]?.heldItem;
   }
-  // Bill of materials: every item the pieces consume, with how many (nails per board, not per nail piece)
+  // Bill of materials: every item the pieces consume, with how many (nails per board, not per nail piece), and
+  // one of each tool
   materials() {
     const out = /* @__PURE__ */ new Map();
-    for (const p of this.pieces) if (p.consumes) out.set(p.consumes, (out.get(p.consumes) ?? 0) + p.unitsConsumed);
+    for (const p of this.pieces) {
+      if (p.consumes) out.set(p.consumes, (out.get(p.consumes) ?? 0) + p.unitsConsumed);
+      if (p.tool && !out.has(p.tool)) out.set(p.tool, 1);
+    }
     return out;
   }
 };
@@ -1368,7 +1399,7 @@ var BigTentLayout = class extends ArchedPlatformLayout {
       { u: 0, v: 6 },
       { u: 3, v: 6 }
     ],
-    ladder: { u: -1, v: 0, ys: [0, 1, 2] },
+    ladder: { u: 0, v: -1, ys: [0, 1, 2] },
     deckY: 2,
     floorHeight: 2 + DeckPx.BOARD_TOP / 16,
     mobFreeRadius: 32
@@ -1391,7 +1422,7 @@ var SmallTentLayout = class extends ArchedPlatformLayout {
       { u: 0, v: 3 },
       { u: 3, v: 3 }
     ],
-    ladder: { u: -1, v: 0, ys: [0, 1, 2] },
+    ladder: { u: 0, v: -1, ys: [0, 1, 2] },
     deckY: 2,
     floorHeight: 2 + DeckPx.BOARD_TOP / 16,
     mobFreeRadius: 24
@@ -2316,7 +2347,7 @@ var Builder = class {
     const need = build.layout.stepItem(p.step);
     if (!need) return;
     Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(need), Text.recipeOf(need)));
-    if (need === Items.NAIL) Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(Items.HAMMER), Text.recipeOf(Items.HAMMER)));
+    if (need === Items.HAMMER) Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(Items.NAIL), Text.recipeOf(Items.NAIL)));
   }
 };
 var builder = new Builder();
@@ -2405,7 +2436,6 @@ var Debug = class {
   kit(player, layout) {
     this.give(player, layout.planItem, 1);
     this.give(player, Items.GOLDEN_BOOK, 1);
-    this.give(player, Items.HAMMER, 1);
     this.give(player, "minecraft:iron_shovel", 1);
     const logs = layout.materials().get(Items.LONG_LOG) ?? 0;
     for (const [id, n] of layout.materials()) if (id !== Items.LONG_LOG) this.give(player, id, n);

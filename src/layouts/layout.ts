@@ -24,15 +24,19 @@ export abstract class Layout {
     return this.pieces.filter((p) => p.step === step);
   }
 
-  // The item the player must use in a step (undefined for steps checked against the world, like holes)
+  // The item the player must hold in a step (undefined for steps checked against the world, like holes)
   public stepItem(step: number): string | undefined {
-    return this.ofStep(step)[0]?.consumes;
+    return this.ofStep(step)[0]?.heldItem;
   }
 
-  // Bill of materials: every item the pieces consume, with how many (nails per board, not per nail piece)
+  // Bill of materials: every item the pieces consume, with how many (nails per board, not per nail piece), and
+  // one of each tool
   public materials(): Map<string, number> {
     const out = new Map<string, number>();
-    for (const p of this.pieces) if (p.consumes) out.set(p.consumes, (out.get(p.consumes) ?? 0) + p.unitsConsumed);
+    for (const p of this.pieces) {
+      if (p.consumes) out.set(p.consumes, (out.get(p.consumes) ?? 0) + p.unitsConsumed);
+      if (p.tool && !out.has(p.tool)) out.set(p.tool, 1);
+    }
     return out;
   }
 }

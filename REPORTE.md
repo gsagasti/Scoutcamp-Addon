@@ -62,13 +62,15 @@ Todo lo demás (dynamic properties, `playerBreakBlock` before, `playerInteractWi
 11. **Sonidos**: todos los ids están en `sound_definitions.json` vanilla 1.26.60; el tono (`pitch`) es a gusto.
 12. **`slowness` como id de efecto por string** y el uso de `random.break` al gastarse el martillo.
 13. **Rotación inicial de la carpa**: se pasa `initialRotation` al crear la entidad además de `setRotation`, para que no aparezca torcida un instante.
-14. **Attachable (30/11)**: que un hueso llamado `body` en la geometría del attachable siga al torso del jugador (es lo que hacen las armaduras vanilla; si no sigue, agregar `"binding": "'body'"` al hueso `log_tp` en `models/entity/long_log_held.geo.json`). Los valores de primera persona (`animations/long_log.animation.json`: posición [-6, 2, -8]) son un punto de partida para ajustar mirando.
+14. **Attachable (30/11)**: `c.is_first_person` no existe en el contexto de los render controllers (error de Molang en la primera prueba); la visibilidad por vista se hace ahora escalando huesos a 0 en las animaciones. Que un hueso llamado `body` en la geometría del attachable siga al torso del jugador (es lo que hacen las armaduras vanilla; si no sigue, agregar `"binding": "'body'"` al hueso `log_tp` en `models/entity/long_log_held.geo.json`). Los valores de primera persona (`animations/long_log.animation.json`: posición [-6, 2, -8]) son un punto de partida para ajustar mirando.
 15. **`@minecraft/server-ui` 2.3.0 en el manifest**: si el juego 1.26.65 no la ofrece, el registro de contenido lo dice al cargar; bajar a 2.2.0 o 2.1.0 en `manifest.json` y `package.json`.
 16. **Zona sin mobs**: `entitySpawn` con causa `Spawned` cubre la generación natural; falta ver si también cubre los spawners (en ese caso se eliminan igual) y confirmar que los huevos no vengan como `Spawned`.
 17. **Carpa grande**: la clavadera de 7 celdas y la entidad de 7 bloques (textura 128x256) no se vieron en el juego; la geometría la genera `tools/gen-tent-geo.mjs` y reproduce byte a byte la chica.
 18. **Explosiones**: `setImpactedBlocks` en el evento before quita los bloques del addon de la lista; con `explosion_resistance 1200` tampoco deberían romperse. Pistones: no hay evento before, así que una pieza empujada se pierde y se avisa (no se evita).
 
 ## Verificado en el juego (26/11, primera prueba del usuario)
+
+- Cuarta prueba (30/11): con la mano ocupada, craftear un tronco largo hacía que `spillStack` pusiera `amount = 0` en la pila (la API lo rechaza), el ítem quedaba en el casillero y cada ciclo volvía a soltar troncos sin fin. Corregido. Los troncos del suelo ahora buscan un lugar libre (anillo de 1,5 y 3 bloques) para no apilarse. El paso 9 pedía los clavos en la mano: ahora la pieza declara herramienta (`tool`), el martillo va en la mano y los 3 clavos salen del inventario. La carpa quedó con la cumbrera a lo largo de v (frentes abiertos hacia la estaca) y la escalera pasó al frente, en (u=0, v=-1), apoyada en la cara delantera de la base.
 
 - Los 10 pasos se completan y la carpa se arma; la escalera vanilla se apoya en la base; la cama se puede poner y se duerme (quedaba 3 px flotando: corregido subiendo las tablas a 16 px).
 - `itemUse` en el aire sí dispara con ítems custom en Windows.

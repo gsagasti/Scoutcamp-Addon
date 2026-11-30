@@ -25,7 +25,7 @@
         ]
       },
       "render_controllers": [
-        "controller.render.scoutcamp.long_log"
+        "controller.render.scoutcamp.simple"
       ]
     }
   }

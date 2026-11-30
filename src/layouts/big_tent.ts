@@ -25,7 +25,7 @@ export class BigTentLayout extends ArchedPlatformLayout {
       { u: 0, v: 6 },
       { u: 3, v: 6 },
     ],
-    ladder: { u: -1, v: 0, ys: [0, 1, 2] },
+    ladder: { u: 0, v: -1, ys: [0, 1, 2] },
     deckY: 2,
     floorHeight: 2 + DeckPx.BOARD_TOP / 16,
     mobFreeRadius: 32,
