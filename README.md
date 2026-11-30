@@ -1,4 +1,8 @@
 # Scoutcamp
 
-Addon de Minecraft Bedrock para construir en survival, paso a paso, una carpa scout elevada sobre arcos de troncos y dormir en ella.
-Terminar la carpa chica gana el plano de la carpa grande de tres arcos; el Libro de Oro lleva el registro y explica cada construcción.
+A Minecraft Bedrock add-on: build a scout tent on an elevated log platform in survival, step by step, and sleep in it.
+Finishing the small tent earns the plan for the big three-arch tent; the Golden Book keeps your record and explains every construction.
+
+![Building the platform](docs/images/building.jpg)
+
+![Small and big tents](docs/images/tents.jpg)
