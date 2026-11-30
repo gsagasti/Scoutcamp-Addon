@@ -1,0 +1,63 @@
+{
+  "format_version": "1.21.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.scoutcamp.long_log_held",
+        "texture_width": 128,
+        "texture_height": 32,
+        "visible_bounds_width": 6,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "body",
+          "pivot": [0, 24, 0]
+        },
+        {
+          "name": "log_tp",
+          "parent": "body",
+          "pivot": [0, 24, 0],
+          "cubes": [
+            {
+              "origin": [-39.5, 23, -4],
+              "size": [64, 8, 8],
+              "pivot": [-7.5, 27, 0],
+              "rotation": [0, 90, 0],
+              "uv": {
+                "north": { "uv": [0, 0], "uv_size": [64, 8] },
+                "south": { "uv": [64, 0], "uv_size": [64, 8] },
+                "up": { "uv": [0, 8], "uv_size": [64, 8] },
+                "down": { "uv": [64, 8], "uv_size": [64, 8] },
+                "east": { "uv": [0, 16], "uv_size": [16, 16] },
+                "west": { "uv": [16, 16], "uv_size": [16, 16] }
+              }
+            }
+          ]
+        },
+        {
+          "name": "log_fp",
+          "binding": "q.item_slot_to_bone_name(c.item_slot)",
+          "pivot": [0, 0, 0],
+          "cubes": [
+            {
+              "origin": [-32, -4, -4],
+              "size": [64, 8, 8],
+              "pivot": [0, 0, 0],
+              "rotation": [0, 90, 0],
+              "uv": {
+                "north": { "uv": [0, 0], "uv_size": [64, 8] },
+                "south": { "uv": [64, 0], "uv_size": [64, 8] },
+                "up": { "uv": [0, 8], "uv_size": [64, 8] },
+                "down": { "uv": [64, 8], "uv_size": [64, 8] },
+                "east": { "uv": [0, 16], "uv_size": [16, 16] },
+                "west": { "uv": [16, 16], "uv_size": [16, 16] }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

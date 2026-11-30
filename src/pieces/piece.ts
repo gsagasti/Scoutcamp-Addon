@@ -18,8 +18,11 @@ export interface CellRead {
 export abstract class Piece {
   public abstract readonly kind: PieceKind;
   public readonly consumes: string | undefined = undefined; // item used up when placed
+  public readonly unitsConsumed: number = 1; // how many of it (nails: three per board)
   public readonly returns: string | undefined = undefined; // item given back when removed
   public readonly countedFromWorld: boolean = false; // holes and ladders: the world says whether they are placed
+  public readonly sequential: boolean = false; // boards and nails: within the step only the first pending one is marked and placeable
+  public readonly needsAim: boolean = true; // false for the tent: using the item anywhere near the build is enough
   public readonly sound: SoundSpec = Sounds.PLACE_WOOD;
 
   constructor(

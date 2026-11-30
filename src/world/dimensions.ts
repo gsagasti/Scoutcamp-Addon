@@ -34,4 +34,5 @@ export interface Dimensions {
   readonly ladder: { readonly u: number; readonly v: number; readonly ys: readonly number[] };
   readonly deckY: number; // level of the platform layer
   readonly floorHeight: number; // top of the boards above the ground, in blocks
+  readonly mobFreeRadius: number; // once finished, hostile mobs do not spawn this close to the platform center (0 = no effect)
 }

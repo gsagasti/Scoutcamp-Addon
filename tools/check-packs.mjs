@@ -84,6 +84,18 @@ for (const p of walk(join(BP, "items"))) {
   if (!iconName || !items[iconName]) warn(`${it.description.identifier}: icon ${iconName} not in item_texture.json`);
 }
 
+// ---- render controllers defined in the RP (id -> part_visibility bone names)
+const renderControllers = new Map();
+for (const p of walk(join(RP, "render_controllers"))) {
+  for (const [id, rc] of Object.entries(json.get(p)?.render_controllers ?? {})) renderControllers.set(id, new Set((rc.part_visibility ?? []).flatMap((v) => Object.keys(v))));
+}
+
+// ---- animations defined in the RP (id -> bone names)
+const animationBones = new Map();
+for (const p of walk(join(RP, "animations"))) {
+  for (const [id, a] of Object.entries(json.get(p)?.animations ?? {})) animationBones.set(id, new Set(Object.keys(a.bones ?? {})));
+}
+
 // ---- entities: BP <-> RP client entity, geometry, texture
 const bpEntities = new Set();
 for (const p of walk(join(BP, "entities"))) {
@@ -97,11 +109,33 @@ for (const p of walk(join(RP, "entity"))) {
   rpEntities.add(e.identifier);
   for (const g of Object.values(e.geometry ?? {})) if (!geometries.has(g)) warn(`${e.identifier}: geometry ${g} not found`);
   for (const t of Object.values(e.textures ?? {})) if (!existsSync(join(RP, t + ".png"))) warn(`${e.identifier}: texture ${t}.png missing`);
-  const rcs = new Set();
-  for (const p2 of walk(join(RP, "render_controllers"))) for (const k of Object.keys(json.get(p2)?.render_controllers ?? {})) rcs.add(k);
-  for (const rc of e.render_controllers ?? []) if (!rcs.has(rc) && !rc.startsWith("controller.render.default")) warn(`${e.identifier}: render controller ${rc} not found`);
+  for (const rc of e.render_controllers ?? []) if (!renderControllers.has(rc) && !rc.startsWith("controller.render.default")) warn(`${e.identifier}: render controller ${rc} not found`);
 }
 for (const id of bpEntities) if (!rpEntities.has(id)) warn(`entity ${id} has no client entity`);
+
+// ---- attachables: item exists, geometry, textures, render controllers (+ their part_visibility bones), animations (+ their bones)
+let attachableCount = 0;
+for (const p of walk(join(RP, "attachables"))) {
+  const a = json.get(p)?.["minecraft:attachable"]?.description;
+  if (!a) continue;
+  attachableCount++;
+  if (!itemIds.has(a.identifier)) warn(`attachable ${a.identifier}: no BP item with that id`);
+  const bones = new Set();
+  for (const g of Object.values(a.geometry ?? {})) {
+    if (!geometries.has(g)) warn(`attachable ${a.identifier}: geometry ${g} not found`);
+    for (const b of geometryBones.get(g) ?? []) bones.add(b);
+  }
+  for (const [k, t] of Object.entries(a.textures ?? {})) if (k !== "enchanted" && !existsSync(join(RP, t + ".png"))) warn(`attachable ${a.identifier}: texture ${t}.png missing`);
+  for (const rc of a.render_controllers ?? []) {
+    if (!renderControllers.has(rc)) warn(`attachable ${a.identifier}: render controller ${rc} not found`);
+    for (const b of renderControllers.get(rc) ?? []) if (!bones.has(b)) warn(`attachable ${a.identifier}: ${rc} part_visibility names bone ${b} that its geometry lacks`);
+  }
+  for (const [name, id] of Object.entries(a.animations ?? {})) {
+    if (!animationBones.has(id)) warn(`attachable ${a.identifier}: animation ${id} (${name}) not defined in RP animations`);
+    for (const b of animationBones.get(id) ?? []) if (!bones.has(b)) warn(`attachable ${a.identifier}: animation ${id} animates bone ${b} that its geometry lacks`);
+  }
+  for (const entry of a.scripts?.animate ?? []) for (const name of typeof entry === "string" ? [entry] : Object.keys(entry)) if (!(name in (a.animations ?? {}))) warn(`attachable ${a.identifier}: scripts.animate names unknown animation ${name}`);
+}
 
 // ---- recipes
 for (const p of walk(join(BP, "recipes"))) {
@@ -129,7 +163,7 @@ const ids = readFileSync(join(root, "src", "ids.ts"), "utf8");
 for (const m of ids.matchAll(/"(scoutcamp:[a-z_]+)"/g)) {
   const id = m[1];
   const known = blockIds.has(id) || itemIds.has(id) || bpEntities.has(id) || particleIds.has(id);
-  const isState = /^scoutcamp:(part|joint|beam|lashed|joist|planks|nailed|facing|builds|build:|next_id|got_plan|carry_slot|kit|plan|skip|reset|status)$/.test(id);
+  const isState = /^scoutcamp:(part|joint|beam|lashed|joist|planks|nailed|facing|builds|build:|next_id|got_plan|carry_slot|book|kit|plan|skip|reset|status)$/.test(id);
   if (!known && !isState) warn(`src/ids.ts references ${id} but no block/item/entity/particle defines it`);
 }
 
@@ -187,4 +221,4 @@ if (problems.length) {
   for (const p of problems) console.log(" - " + p);
   process.exit(1);
 }
-console.log(`packs OK: ${jsonFiles.length} JSON files, ${geometries.size} geometries, ${itemIds.size - 1} items, ${blockIds.size} blocks, ${bpEntities.size} entities, ${particleIds.size} particles, ${langKeys.size} languages`);
+console.log(`packs OK: ${jsonFiles.length} JSON files, ${geometries.size} geometries, ${itemIds.size - 1} items, ${blockIds.size} blocks, ${bpEntities.size} entities, ${attachableCount} attachables, ${particleIds.size} particles, ${langKeys.size} languages`);

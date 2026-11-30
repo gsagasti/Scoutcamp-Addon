@@ -17,11 +17,18 @@ item.scoutcamp:hammer=Hammer
 item.scoutcamp:hammer.name=Hammer
 item.scoutcamp:rolled_tent=Rolled Tent
 item.scoutcamp:rolled_tent.name=Rolled Tent
+item.scoutcamp:big_tent_plan=Big Tent Plan
+item.scoutcamp:big_tent_plan.name=Big Tent Plan
+item.scoutcamp:rolled_big_tent=Rolled Big Tent
+item.scoutcamp:rolled_big_tent.name=Rolled Big Tent
+item.scoutcamp:golden_book=Golden Book
+item.scoutcamp:golden_book.name=Golden Book
 tile.scoutcamp:plan_stake.name=Plan Stake
 tile.scoutcamp:post.name=Post
 tile.scoutcamp:deck.name=Platform
 entity.scoutcamp:ground_log.name=Long Log
 entity.scoutcamp:tent.name=Tent
+entity.scoutcamp:big_tent.name=Big Tent
 
 ## Action bar
 scoutcamp.bar.preview_ok=Good spot · Use the plan to place it
@@ -33,10 +40,10 @@ scoutcamp.small_tent.bar.step4=Step 4/10 · Beams %s/2 · Use a long log on an a
 scoutcamp.small_tent.bar.step5=Step 5/10 · Lashings %s/4 · Use rope on the top of each post
 scoutcamp.small_tent.bar.step6=Step 6/10 · Joists %s/3 · Use a joist across the beams
 scoutcamp.small_tent.bar.step7=Step 7/10 · Ladders %s/3 · Place ladders at the marks
-scoutcamp.small_tent.bar.step8=Step 8/10 · Boards %s/8 · Lay the boards on the joists
+scoutcamp.small_tent.bar.step8=Step 8/10 · Boards %s/8 · Lay the boards one after the other
 scoutcamp.small_tent.bar.step9=Step 9/10 · Nailing %s/8 · Use the hammer on each board (3 nails)
 scoutcamp.small_tent.bar.step10=Step 10/10 · Tent · Use the rolled tent on the platform
-scoutcamp.bar.done=Tent ready · Place a bed inside to sleep
+scoutcamp.small_tent.bar.done=Tent ready · Place a bed inside to sleep
 
 ## Step names
 scoutcamp.small_tent.step.1=Plan
@@ -53,11 +60,12 @@ scoutcamp.small_tent.step.10=Tent
 ## Titles
 scoutcamp.title.step_done=%s: done!
 scoutcamp.title.next=Next: %s
-scoutcamp.title.finished=Tent finished!
-scoutcamp.title.finished_sub=Place a bed inside to sleep
+scoutcamp.small_tent.title.finished=Tent finished!
+scoutcamp.small_tent.title.finished_sub=Place a bed inside to sleep
+scoutcamp.small_tent.name=Small tent
 
 ## Messages
-scoutcamp.msg.welcome=You have the elevated tent plan. Hold it and look at flat ground.
+scoutcamp.msg.welcome=You have the Golden Book and the elevated tent plan. Hold the plan and look at flat ground; use the book for help.
 scoutcamp.msg.staked=Plan staked. Follow the white marks and the bar below.
 scoutcamp.msg.no_build_near=There is no build site nearby.
 scoutcamp.msg.wrong_step=Not yet. Current step: %s.
@@ -70,7 +78,7 @@ scoutcamp.msg.remove_first=Not possible: first remove %s.
 scoutcamp.msg.blocked=Something is in the way. Clear the spot.
 scoutcamp.msg.has_build=Finish or cancel your other build first.
 scoutcamp.msg.progress=%1$s %2$s
-scoutcamp.msg.status=Step %1$s/10 · %2$s %3$s
+scoutcamp.msg.status=Step %1$s · %2$s %3$s
 scoutcamp.msg.status_need=You need: %1$s. Recipe: %2$s.
 scoutcamp.msg.plan_returned=Build cancelled. You got the plan back.
 scoutcamp.msg.log_taken=You picked up the log. Switch slots to drop it.
@@ -78,6 +86,8 @@ scoutcamp.msg.log_dropped=You dropped the log.
 scoutcamp.msg.tent_removed=Tent taken down.
 scoutcamp.msg.piece_removed=You removed %s.
 scoutcamp.msg.cannot_place_here=Can't place it there.
+scoutcamp.msg.piece_lost=Something took away %s. The step goes back.
+scoutcamp.msg.unlocked=New page in the Golden Book: you earned the plan of the %s.
 
 ## Preview reasons
 scoutcamp.reason.unreadable=terrain not loaded
@@ -111,6 +121,9 @@ scoutcamp.recipe.hammer=2 sticks + 1 iron ingot
 scoutcamp.recipe.rolled_tent=6 wool + 2 sticks + 1 rope
 scoutcamp.recipe.ladder=7 sticks
 scoutcamp.recipe.tent_plan=not craftable
+scoutcamp.recipe.big_tent_plan=earned by finishing a small tent
+scoutcamp.recipe.rolled_big_tent=7 wool + 2 sticks + 1 rope
+scoutcamp.recipe.golden_book=1 book + 1 gold nugget
 
 ## Debug
 scoutcamp.debug.kit=Kit given: plan and materials. The logs are on the ground.
@@ -121,3 +134,43 @@ scoutcamp.debug.reset=Build removed.
 scoutcamp.debug.status=Status: %s
 scoutcamp.debug.no_permission=Operators only.
 scoutcamp.debug.no_player=A player must run this command.
+
+## Big tent (three arches)
+scoutcamp.big_tent.bar.step1=Step 1/10 · Plan · Look at flat ground holding the big tent plan
+scoutcamp.big_tent.bar.step2=Step 2/10 · Holes %s/6 · Dig the ground at the marks
+scoutcamp.big_tent.bar.step3=Step 3/10 · Posts %s/6 · Bring a long log and use it at a hole
+scoutcamp.big_tent.bar.step4=Step 4/10 · Beams %s/3 · Use a long log on an arch
+scoutcamp.big_tent.bar.step5=Step 5/10 · Lashings %s/6 · Use rope on the top of each post
+scoutcamp.big_tent.bar.step6=Step 6/10 · Joists %s/3 · Use a joist across the three beams
+scoutcamp.big_tent.bar.step7=Step 7/10 · Ladders %s/3 · Place ladders at the marks
+scoutcamp.big_tent.bar.step8=Step 8/10 · Boards %s/14 · Lay the boards one after the other
+scoutcamp.big_tent.bar.step9=Step 9/10 · Nailing %s/14 · Use the hammer on each board (3 nails)
+scoutcamp.big_tent.bar.step10=Step 10/10 · Tent · Use the rolled big tent on the platform
+scoutcamp.big_tent.bar.done=Big tent ready · Place a bed inside to sleep
+scoutcamp.big_tent.step.1=Plan
+scoutcamp.big_tent.step.2=Holes
+scoutcamp.big_tent.step.3=Posts
+scoutcamp.big_tent.step.4=Beams
+scoutcamp.big_tent.step.5=Lashings
+scoutcamp.big_tent.step.6=Joists
+scoutcamp.big_tent.step.7=Ladders
+scoutcamp.big_tent.step.8=Boards
+scoutcamp.big_tent.step.9=Nailing
+scoutcamp.big_tent.step.10=Tent
+scoutcamp.big_tent.title.finished=Big tent finished!
+scoutcamp.big_tent.title.finished_sub=Place a bed inside to sleep
+scoutcamp.big_tent.name=Big tent
+
+## Golden Book
+scoutcamp.book.title=Golden Book
+scoutcamp.book.intro=The patrol's record. Each construction you finish is written here and earns the next plan.
+scoutcamp.book.progress=%1$s: finished %2$s times
+scoutcamp.book.locked=%1$s: finish the %2$s first
+scoutcamp.book.current=In progress: %1$s · step %2$s · %3$s
+scoutcamp.book.how_to=How to build: %s
+scoutcamp.book.step=%1$s. %2$s · use: %3$s
+scoutcamp.book.step_world=%1$s. %2$s
+scoutcamp.book.materials=Materials for the whole construction:
+scoutcamp.book.material=%1$s × %2$s · %3$s
+scoutcamp.book.back=Back
+scoutcamp.book.close=Close

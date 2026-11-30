@@ -1,6 +1,6 @@
 // Using items on a build: which build, which step, which pending piece the player is aiming at, what gets
 // consumed. Also the periodic audit that keeps the saved state in line with the world.
-import { system, world, type Block, type ItemStack, type Player, type RawMessage, type Vector3 } from "@minecraft/server";
+import { system, world, type Block, type Dimension, type ItemStack, type Player, type RawMessage, type Vector3 } from "@minecraft/server";
 import type { Build } from "../build.js";
 import { Inventory } from "../helpers/inventory.js";
 import { Safe } from "../helpers/safe.js";
@@ -8,17 +8,18 @@ import { Sound } from "../helpers/sound.js";
 import { Keys, Text } from "../helpers/text.js";
 import { Vec } from "../helpers/vec.js";
 import { Blocks, Items, Sounds } from "../ids.js";
+import { Layouts } from "../layouts/registry.js";
 import { NailPiece } from "../pieces/nail.js";
 import type { Piece } from "../pieces/piece.js";
 import { store } from "../store.js";
+import { book } from "./book.js";
 import { carry } from "./carry.js";
 import { hud } from "./hud.js";
 import { preview } from "./preview.js";
 
 export class Builder {
-  private static readonly NAILS_PER_BOARD = 3;
-  private static readonly LADDER_PLAN_B = false; // the script places the ladder itself when vanilla won't attach it to the post
   private readonly lastUseTick = new Map<string, number>();
+  private audits = 0;
 
   public start(): void {
     world.afterEvents.itemUse.subscribe((ev) => Safe.guarded("builder.itemUse", () => ev.source.isValid && this.handleUse(ev.source, ev.itemStack)));
@@ -29,39 +30,33 @@ export class Builder {
         else if (ev.block.typeId === Blocks.STAKE) this.showStatus(ev.player, ev.block);
       });
     });
-    if (Builder.LADDER_PLAN_B) this.subscribeLadderPlanB();
     // Holes dug and ladders placed or removed by vanilla means: re-count the affected build at once
     world.afterEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
     world.afterEvents.playerPlaceBlock.subscribe((ev) => Safe.guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
+    // Damage that bypasses the player: explosions spare the pieces; pistons are re-checked right after moving
+    world.beforeEvents.explosion.subscribe((ev) =>
+      Safe.guarded("builder.explosion", () => ev.setImpactedBlocks(ev.getImpactedBlocks().filter((b) => !b.typeId.startsWith("scoutcamp:")))),
+    );
+    world.afterEvents.pistonActivate.subscribe((ev) =>
+      Safe.guarded("builder.piston", () => [ev.block.location, ...ev.piston.getAttachedBlocksLocations()].forEach((at) => this.syncCell(ev.dimension, at))),
+    );
     system.runInterval(() => Safe.guarded("builder.audit", () => this.audit()), 40);
   }
 
-  private subscribeLadderPlanB(): void {
-    world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
-      Safe.guarded("builder.ladderPlanB", () => {
-        if (ev.itemStack?.typeId !== Items.LADDER) return;
-        const build = this.nearestBuild(ev.player);
-        const step = build?.progress().step;
-        if (!build || step === undefined || build.layout.stepItem(step) !== Items.LADDER) return;
-        const piece = this.pickByAim(ev.player, build, build.pendingPieces(step));
-        if (!piece) return;
-        ev.cancel = true;
-        const id = ev.player.id;
-        Safe.defer("builder.ladderPlanB.place", () => {
-          const p = Safe.player(id);
-          if (p) this.placeWithMaterials(build, piece, p);
-        });
-      });
-    });
-  }
-
   private syncAt(block: Block, player: Player): void {
-    for (const build of store.buildsAt(block.dimension.id, block.location))
-      system.run(() => Safe.guarded("builder.sync", () => void build.syncWithWorld(player.isValid ? player : undefined)));
+    this.syncCell(block.dimension, block.location, player);
   }
 
+  private syncCell(dimension: Dimension, at: Vector3, player?: Player): void {
+    for (const build of store.buildsAt(dimension.id, Vec.floor(at)))
+      system.run(() => Safe.guarded("builder.sync", () => void build.syncWithWorld(player?.isValid ? player : undefined)));
+  }
+
+  // Water, /fill and whatever else leaves no event: builds with players near are compared with the world every
+  // 2 s while in progress and every 20 s once finished
   private audit(): void {
-    for (const build of store.all()) if (hud.playersNear(build, 48).length > 0) build.syncWithWorld();
+    this.audits++;
+    for (const build of store.all()) if ((!build.data.complete || this.audits % 10 === 0) && hud.playersNear(build, 48).length > 0) build.syncWithWorld();
   }
 
   private nearestBuild(player: Player): Build | undefined {
@@ -72,7 +67,9 @@ export class Builder {
   private handleUse(player: Player, item: ItemStack): void {
     if (!item.typeId.startsWith("scoutcamp:") || this.lastUseTick.get(player.id) === system.currentTick) return;
     this.lastUseTick.set(player.id, system.currentTick);
-    if (item.typeId === Items.PLAN) return preview.tryStake(player);
+    const layout = Layouts.byPlan(item.typeId);
+    if (layout) return preview.tryStake(player, layout);
+    if (item.typeId === Items.GOLDEN_BOOK) return book.open(player);
 
     const build = this.nearestBuild(player);
     if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
@@ -80,9 +77,9 @@ export class Builder {
     if (step > build.layout.stepCount) return;
     if (build.layout.stepItem(step) !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(build.layout.id, step))));
     const pending = build.pendingPieces(step);
-    if (pending.some((p) => p instanceof NailPiece) && Inventory.count(player, Items.NAIL) < Builder.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
-    const candidates = pending.filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
-    const piece = step === build.layout.stepCount ? candidates[0] : this.pickByAim(player, build, candidates);
+    if (pending.some((p) => p instanceof NailPiece) && Inventory.count(player, Items.NAIL) < NailPiece.PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
+    const candidates = pending.filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId)).slice(0, pending[0]?.sequential ? 1 : undefined);
+    const piece = candidates[0]?.needsAim === false ? candidates[0] : this.pickByAim(player, build, candidates);
     if (!piece) return this.refuse(player, Text.t(Keys.MSG_TOO_FAR));
     this.placeWithMaterials(build, piece, player);
   }
@@ -101,7 +98,7 @@ export class Builder {
         if (!carry.consumeCarriedLog(player)) Inventory.consumeHeld(player, Items.LONG_LOG);
         break;
       case Items.NAIL:
-        Inventory.remove(player, Items.NAIL, Builder.NAILS_PER_BOARD);
+        Inventory.remove(player, Items.NAIL, NailPiece.PER_BOARD);
         Inventory.wearHammer(player);
         break;
       default:
@@ -142,8 +139,8 @@ export class Builder {
     const build = store.buildsAt(stakeBlock.dimension.id, stakeBlock.location)[0];
     if (!build) return;
     const p = build.progress();
-    if (p.step > build.layout.stepCount) return Text.send(player, Text.t(Keys.BAR_DONE));
-    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(build.layout.id, p.step)), `${p.done}/${p.total}`));
+    if (p.step > build.layout.stepCount) return Text.send(player, Text.t(Keys.BAR_DONE(build.layout.id)));
+    Text.send(player, Text.t(Keys.MSG_STATUS, `${p.step}/${build.layout.stepCount}`, Text.t(Keys.STEP_NAME(build.layout.id, p.step)), `${p.done}/${p.total}`));
     const need = build.layout.stepItem(p.step);
     if (!need) return;
     Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(need), Text.recipeOf(need)));

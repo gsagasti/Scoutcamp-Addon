@@ -3,9 +3,12 @@ import { ItemStack, system, world } from "@minecraft/server";
 import { Safe } from "./helpers/safe.js";
 import { Keys, Text } from "./helpers/text.js";
 import { Items, Props } from "./ids.js";
+import { Layouts } from "./layouts/registry.js";
 import { store } from "./store.js";
+import { book } from "./systems/book.js";
 import { breaking } from "./systems/breaking.js";
 import { builder } from "./systems/builder.js";
+import { campZone } from "./systems/camp_zone.js";
 import { carry } from "./systems/carry.js";
 import { debug } from "./systems/debug.js";
 import { hud } from "./systems/hud.js";
@@ -26,11 +29,11 @@ export class ScoutcampAddon {
     if (this.started) return;
     this.started = true;
     Safe.guarded("store.load", () => store.load());
-    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, debug })) Safe.guarded(`${name}.start`, () => sys.start());
+    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, campZone, book, debug })) Safe.guarded(`${name}.start`, () => sys.start());
     console.log("[scoutcamp] started");
   }
 
-  // First visit: one plan and the welcome message
+  // First visit: the Golden Book, the plan of the first construction and the welcome message
   private welcome(playerId: string): void {
     system.runTimeout(() => {
       Safe.guarded("welcome", () => {
@@ -38,8 +41,10 @@ export class ScoutcampAddon {
         if (!player || player.getDynamicProperty(Props.PLAYER_GOT_PLAN) === true) return;
         const inv = Safe.inventory(player);
         if (!inv) return;
-        const rest = inv.addItem(new ItemStack(Items.PLAN, 1));
-        if (rest) player.dimension.spawnItem(rest, player.location);
+        for (const id of [Items.GOLDEN_BOOK, Layouts.first.planItem]) {
+          const rest = inv.addItem(new ItemStack(id, 1));
+          if (rest) player.dimension.spawnItem(rest, player.location);
+        }
         player.setDynamicProperty(Props.PLAYER_GOT_PLAN, true);
         Text.send(player, Text.t(Keys.MSG_WELCOME));
       });

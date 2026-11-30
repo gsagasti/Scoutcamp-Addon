@@ -1,8 +1,11 @@
-// /scriptevent test commands (operators only): scoutcamp:kit | plan | skip | reset | status
+// /scriptevent test commands (operators only): scoutcamp:kit [layout] | plan [layout] | skip | reset | status
+// (layout = small_tent by default, or big_tent)
 import { ItemStack, PlayerPermissionLevel, system, type Player } from "@minecraft/server";
 import { Safe } from "../helpers/safe.js";
 import { Keys, Text } from "../helpers/text.js";
 import { Items, ScriptEvents } from "../ids.js";
+import type { Layout } from "../layouts/layout.js";
+import { Layouts } from "../layouts/registry.js";
 import { store } from "../store.js";
 import { carry } from "./carry.js";
 
@@ -14,20 +17,21 @@ export class Debug {
           const player = ev.sourceEntity?.typeId === "minecraft:player" ? (ev.sourceEntity as Player) : undefined;
           if (!player?.isValid) return console.warn("[scoutcamp] scriptevent needs a player source");
           if (player.playerPermissionLevel < PlayerPermissionLevel.Operator) return Text.send(player, Text.t(Keys.DEBUG_NO_PERMISSION));
-          this.run(ev.id, player);
+          this.run(ev.id, ev.message.trim(), player);
         });
       },
       { namespaces: ["scoutcamp"] },
     );
   }
 
-  private run(command: string, player: Player): void {
+  private run(command: string, message: string, player: Player): void {
     const build = store.nearest(player.dimension.id, player.location, 32, command === ScriptEvents.SKIP);
+    const layout = Layouts.byId(message) ?? Layouts.first;
     switch (command) {
       case ScriptEvents.KIT:
-        return this.kit(player);
+        return this.kit(player, layout);
       case ScriptEvents.PLAN:
-        this.give(player, Items.PLAN, 1);
+        this.give(player, layout.planItem, 1);
         return Text.send(player, Text.t(Keys.DEBUG_PLAN));
       case ScriptEvents.SKIP:
         if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
@@ -60,22 +64,16 @@ export class Debug {
     }
   }
 
-  // The plan and every material of one small tent; the six long logs lie on the ground around the player
-  private kit(player: Player): void {
-    const items: [string, number][] = [
-      [Items.PLAN, 1],
-      [Items.JOIST, 3],
-      [Items.BOARD, 8],
-      [Items.ROPE, 4],
-      [Items.NAIL, 24],
-      [Items.HAMMER, 1],
-      [Items.LADDER, 3],
-      [Items.ROLLED_TENT, 1],
-      ["minecraft:iron_shovel", 1],
-    ];
-    for (const [id, n] of items) this.give(player, id, n);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
+  // The plan, the book and every material of one construction; the long logs lie on the ground around the player
+  private kit(player: Player, layout: Layout): void {
+    this.give(player, layout.planItem, 1);
+    this.give(player, Items.GOLDEN_BOOK, 1);
+    this.give(player, Items.HAMMER, 1);
+    this.give(player, "minecraft:iron_shovel", 1);
+    const logs = layout.materials().get(Items.LONG_LOG) ?? 0;
+    for (const [id, n] of layout.materials()) if (id !== Items.LONG_LOG) this.give(player, id, n);
+    for (let i = 0; i < logs; i++) {
+      const a = (i / logs) * Math.PI * 2;
       carry.spawnGroundLog(
         player.dimension,
         { x: player.location.x + Math.cos(a) * 2.5, y: player.location.y + 0.5, z: player.location.z + Math.sin(a) * 2.5 },

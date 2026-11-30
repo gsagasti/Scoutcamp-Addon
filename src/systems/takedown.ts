@@ -8,9 +8,9 @@ export class Takedown {
   public start(): void {
     world.afterEvents.entityHitEntity.subscribe((ev) => {
       Safe.guarded("takedown.hit", () => {
-        if (!ev.hitEntity.isValid || ev.hitEntity.typeId !== Entities.TENT) return;
+        if (!ev.hitEntity.isValid || !Entities.isTent(ev.hitEntity.typeId)) return;
         const build = store.all().find((b) => b.data.tentEntity === ev.hitEntity.id);
-        if (!build) return ev.hitEntity.remove(); // an orphan tent whose build is gone
+        if (!build?.layout.tent) return ev.hitEntity.remove(); // an orphan tent whose build is gone
         build.remove(build.layout.tent, ev.damagingEntity.typeId === "minecraft:player" ? (ev.damagingEntity as Player) : undefined);
       });
     });

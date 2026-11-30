@@ -1,0 +1,18 @@
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.scoutcamp.long_log": {
+      "geometry": "Geometry.default",
+      "materials": [
+        { "*": "Material.default" }
+      ],
+      "textures": [
+        "Texture.default"
+      ],
+      "part_visibility": [
+        { "log_tp": "!c.is_first_person" },
+        { "log_fp": "c.is_first_person" }
+      ]
+    }
+  }
+}

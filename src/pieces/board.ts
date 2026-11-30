@@ -14,6 +14,7 @@ export class BoardPiece extends DeckPiece {
   public override readonly consumes = Items.BOARD;
   public override readonly returns = Items.BOARD;
   public override readonly sound = Sounds.PLACE_BOARD;
+  public override readonly sequential = true;
 
   constructor(
     public readonly v: number,

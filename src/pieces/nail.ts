@@ -7,8 +7,11 @@ import { BoardPiece, type BoardHalf } from "./board.js";
 import { DeckPiece } from "./deck_piece.js";
 
 export class NailPiece extends DeckPiece {
+  public static readonly PER_BOARD = 3;
   public readonly kind = "nail";
   public override readonly consumes = Items.NAIL;
+  public override readonly unitsConsumed = NailPiece.PER_BOARD;
+  public override readonly sequential = true;
   public override readonly sound = Sounds.NAIL;
   public readonly boardId: string;
 

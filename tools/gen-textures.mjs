@@ -11,13 +11,7 @@
 //   textures/blocks/post.png  32x32 : bark (0,0) | log end (16,0) | dirt-bark (0,16) | dirt (16,16)
 //   textures/blocks/stake.png 32x32 : light wood (0,0) | red ribbon (16,0) | rest dark filler
 //   textures/entity/ground_log.png 128x32 : bark rows 0..15 full width | log end (0,16) and (16,16)
-//   textures/entity/tent.png 128x128 : canvas outer A (0,0) 58x64 (right panel up face) |
-//                                      canvas outer B (58,0) 58x64 (left panel up face) |
-//                                      vertical pole strips cols 116..119 rows 0..67 (ridge up/down) |
-//                                      canvas inner (0,64) 58x64 (both panels' down faces) |
-//                                      wood end 2x2 at (58,68) | canvas hem rows 68..71 at cols 64..127 |
-//                                      horizontal pole strips rows 112..127 cols 58..127
-//                                      (ridge E/W 112/114, pole up/N/S/down 116/118/120/122)
+//   textures/entity/tent.png 128x128, big_tent.png 128x256 : layout in tent-atlas.mjs (shared with gen-tent-geo.mjs).
 //                                      Canvas: u = along the slope (3 px hem at both u ends: ridge and
 //                                      feet), v = along the ridge (2 px seams every 16 px, symmetric in v).
 //   textures/items/*.png 16x16 RGBA icons, textures/particle/scoutcamp_dot.png 8x8
@@ -27,6 +21,7 @@ import { deflateSync, inflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TENTS } from './tent-atlas.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -135,6 +130,11 @@ const C = {
   paper: [228, 208, 162],
   paperDark: [175, 145, 95],
   outline: [45, 32, 20],
+  gold: [214, 168, 58],
+  goldDark: [150, 110, 30],
+  goldSpine: [112, 78, 22],
+  goldMark: [255, 246, 196],
+  pages: [236, 226, 192],
 };
 
 // ---------------------------------------------------------------- tile painters (w x h at ox,oy)
@@ -210,12 +210,12 @@ function paintRibbon(img, ox, oy, w, h, seed) {
       img.set(ox + x, oy + y, noisy(col, x, y, seed, 10));
     }
 }
-// Tent canvas panel, 58 x 64. u (x here) runs along the slope, v (y) along the ridge.
+// Tent canvas panel, 58 x H (a multiple of 16). u (x here) runs along the slope, v (y) along the ridge.
 // Symmetric in both axes on purpose: a 3 px reinforced hem at both u ends (one is the
 // ridge, the other the feet, whichever way the face UV maps) and 2 px seams at
-// v = 15/16, 31/32, 47/48 plus the v = 0 / 63 edges, so a z-mirrored render is identical.
-function paintTentCanvas(img, ox, oy, seed, inner) {
-  const W = 58, H = 64;
+// v = 15/16, 31/32, ... plus the v = 0 / H-1 edges, so a z-mirrored render is identical.
+function paintTentCanvas(img, ox, oy, H, seed, inner) {
+  const W = 58;
   const base = inner ? add(C.canvas, -16) : C.canvas;
   for (let y = 0; y < H; y++) {
     const thread = (hash(0, y, seed) - 0.5) * 8; // weft threads run along the slope
@@ -283,27 +283,28 @@ function groundLogTexture() {
   paintLogEnd(img, 16, 16, 43);
   return img;
 }
-function tentTexture() {
-  const img = new Img(128, 128);
-  paintFlat(img, 0, 0, 128, 128, C.canvasDark, 50, 4); // filler: nothing transparent
-  paintTentCanvas(img, 0, 0, 51, false); // outer A (right panel)
-  paintTentCanvas(img, 58, 0, 52, false); // outer B (left panel)
-  paintTentCanvas(img, 0, 64, 53, true); // inner (down faces)
-  // vertical strips for the ridge pole's up/down faces (2 x 68 each)
-  paintPoleWood(img, 116, 0, 12, 68, -10, 54, true); // filler cols 116..127
-  paintPoleWood(img, 116, 0, 2, 68, 14, 55, true); // ridge up (lit)
-  paintPoleWood(img, 118, 0, 2, 68, -22, 56, true); // ridge down (shaded)
+// One tent texture per entry of TENTS (tent-atlas.mjs): same tiles, longer canvas and ridge for the big tent.
+function tentTexture({ width, height, canvas, ridge, end, hem, strips }) {
+  const img = new Img(width, height);
+  paintFlat(img, 0, 0, width, height, C.canvasDark, 50, 4); // filler: nothing transparent
+  paintTentCanvas(img, 0, 0, canvas, 51, false); // outer A (right panel)
+  paintTentCanvas(img, 58, 0, canvas, 52, false); // outer B (left panel)
+  paintTentCanvas(img, 0, canvas, canvas, 53, true); // inner (down faces)
+  // vertical strips for the ridge pole's up/down faces (2 x ridge each)
+  paintPoleWood(img, 116, 0, 12, ridge, -10, 54, true); // filler cols 116..127
+  paintPoleWood(img, 116, 0, 2, ridge, 14, 55, true); // ridge up (lit)
+  paintPoleWood(img, 118, 0, 2, ridge, -22, 56, true); // ridge down (shaded)
   // wood end grain tile (2x2 used, painted 4x4) and canvas hem strips for panel edges
-  paintFlat(img, 58, 68, 4, 4, C.poleEnd, 57, 8);
-  paintFlat(img, 64, 68, 64, 4, C.canvasHem, 58, 4);
+  paintFlat(img, end[0], end[1], 4, 4, C.poleEnd, 57, 8);
+  paintFlat(img, hem.x, hem.y, hem.w, 4, C.canvasHem, 58, 4);
   // horizontal strips: ridge east/west, slope-pole & brace up/north/south/down
-  paintPoleWood(img, 58, 112, 70, 16, -10, 59); // filler
-  paintPoleWood(img, 58, 112, 70, 2, 0, 60); // ridge east
-  paintPoleWood(img, 58, 114, 70, 2, 0, 61); // ridge west
-  paintPoleWood(img, 58, 116, 70, 2, 14, 62); // pole up (outward, lit)
-  paintPoleWood(img, 58, 118, 70, 2, 0, 63); // pole north
-  paintPoleWood(img, 58, 120, 70, 2, 0, 64); // pole south
-  paintPoleWood(img, 58, 122, 70, 2, -22, 65); // pole down (faces the canvas)
+  paintPoleWood(img, strips.x, strips.y, strips.w, 16, -10, 59); // filler
+  paintPoleWood(img, strips.x, strips.y, strips.w, 2, 0, 60); // ridge east
+  paintPoleWood(img, strips.x, strips.y + 2, strips.w, 2, 0, 61); // ridge west
+  paintPoleWood(img, strips.x, strips.y + 4, strips.w, 2, 14, 62); // pole up (outward, lit)
+  paintPoleWood(img, strips.x, strips.y + 6, strips.w, 2, 0, 63); // pole north
+  paintPoleWood(img, strips.x, strips.y + 8, strips.w, 2, 0, 64); // pole south
+  paintPoleWood(img, strips.x, strips.y + 10, strips.w, 2, -22, 65); // pole down (faces the canvas)
   return img;
 }
 
@@ -389,13 +390,15 @@ function iconHammer() {
   }
   return img;
 }
-function iconRoll(body, bodyDark, strap, seed) {
+// A roll lying on its side: rows 4..11, one strap. pad = 1 makes it a fatter roll with two straps.
+function iconRoll(body, bodyDark, strap, seed, pad = 0) {
   const img = new Img(16, 16);
-  for (let y = 4; y <= 11; y++)
+  const top = 4 - pad, bottom = 11 + pad;
+  for (let y = top; y <= bottom; y++)
     for (let x = 1; x <= 14; x++) {
       let col = body;
-      if (y === 4 || y === 11 || x === 1 || x === 14) col = bodyDark;
-      else if (y === 5) col = add(body, 18);
+      if (y === top || y === bottom || x === 1 || x === 14) col = bodyDark;
+      else if (y === top + 1) col = add(body, 18);
       img.set(x, y, noisy(col, x, y, seed, 6));
     }
   // rolled end spiral on the left
@@ -404,14 +407,48 @@ function iconRoll(body, bodyDark, strap, seed) {
   img.set(4, 8, bodyDark);
   img.set(2, 6, add(body, 18));
   // strap / tie
-  for (let y = 3; y <= 12; y++) {
-    img.set(8, y, noisy(strap, 8, y, seed + 1, 8));
-    img.set(9, y, noisy(add(strap, -30), 9, y, seed + 1, 8));
-  }
+  for (const sx of pad ? [5, 10] : [8])
+    for (let y = top - 1; y <= bottom + 1; y++) {
+      img.set(sx, y, noisy(strap, sx, y, seed + 1, 8));
+      img.set(sx + 1, y, noisy(add(strap, -30), sx + 1, y, seed + 1, 8));
+    }
   return img;
 }
 const iconTentPlan = () => iconRoll(C.paper, C.paperDark, C.ribbon, 70);
 const iconRolledTent = () => iconRoll(C.canvas, [55, 65, 35], C.rope, 71);
+const iconRolledBigTent = () => iconRoll(add(C.canvas, -18), [40, 48, 26], C.rope, 73, 1);
+// An unrolled sheet with the big tent sketched in ink: three arches on a long platform over its posts
+function iconBigTentPlan() {
+  const img = new Img(16, 16);
+  for (let y = 1; y <= 14; y++)
+    for (let x = 1; x <= 14; x++) {
+      const edge = y === 1 || y === 14 || x === 1 || x === 14;
+      img.set(x, y, noisy(edge ? C.paperDark : C.paper, x, y, 72, 6));
+    }
+  for (let x = 3; x <= 13; x++) img.set(x, 9, C.outline); // platform
+  for (const cx of [4, 8, 12]) {
+    img.set(cx, 4, C.outline); // arch peak
+    for (const lx of [cx - 1, cx + 1]) for (let y = 5; y <= 12; y++) if (y !== 9) img.set(lx, y, C.outline); // legs and posts
+  }
+  img.set(8, 3, C.ribbon); // ridge pennant
+  return img;
+}
+// A closed book seen from the front cover: gold cloth, darker spine on the left, page edges right and below, a star mark
+function iconGoldenBook() {
+  const img = new Img(16, 16);
+  for (let y = 2; y <= 13; y++)
+    for (let x = 2; x <= 13; x++) {
+      let col = C.gold;
+      if (x <= 3) col = C.goldSpine;
+      else if (y === 2 || y === 13 || x === 13) col = C.goldDark;
+      else if (y === 3) col = add(C.gold, 20);
+      img.set(x, y, noisy(col, x, y, 74, 6));
+    }
+  for (let y = 3; y <= 13; y++) img.set(14, y, noisy(C.pages, 14, y, 75, 8)); // page edge, right
+  for (let x = 4; x <= 14; x++) img.set(x, 14, noisy(add(C.pages, -20), x, 14, 75, 8)); // page edge, below
+  for (const [dx, dy] of [[0, 0], [0, -1], [0, -2], [0, 1], [0, 2], [-1, 0], [-2, 0], [1, 0], [2, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) img.set(8 + dx, 7 + dy, C.goldMark); // star
+  return img;
+}
 
 function particleDot() {
   const img = new Img(8, 8);
@@ -449,8 +486,11 @@ const OUT = [
   ['Scoutcamp_RP/textures/blocks/post.png', postAtlas],
   ['Scoutcamp_RP/textures/blocks/stake.png', stakeAtlas],
   ['Scoutcamp_RP/textures/entity/ground_log.png', groundLogTexture],
-  ['Scoutcamp_RP/textures/entity/tent.png', tentTexture],
+  ['Scoutcamp_RP/textures/entity/tent.png', () => tentTexture(TENTS.tent)],
+  ['Scoutcamp_RP/textures/entity/big_tent.png', () => tentTexture(TENTS.big_tent)],
   ['Scoutcamp_RP/textures/items/tent_plan.png', iconTentPlan],
+  ['Scoutcamp_RP/textures/items/big_tent_plan.png', iconBigTentPlan],
+  ['Scoutcamp_RP/textures/items/golden_book.png', iconGoldenBook],
   ['Scoutcamp_RP/textures/items/long_log.png', iconLongLog],
   ['Scoutcamp_RP/textures/items/joist.png', iconJoist],
   ['Scoutcamp_RP/textures/items/board.png', iconBoard],
@@ -458,6 +498,7 @@ const OUT = [
   ['Scoutcamp_RP/textures/items/nail.png', iconNail],
   ['Scoutcamp_RP/textures/items/hammer.png', iconHammer],
   ['Scoutcamp_RP/textures/items/rolled_tent.png', iconRolledTent],
+  ['Scoutcamp_RP/textures/items/rolled_big_tent.png', iconRolledBigTent],
   ['Scoutcamp_RP/textures/particle/scoutcamp_dot.png', particleDot],
   ['Scoutcamp_RP/pack_icon.png', packIcon],
   ['Scoutcamp_BP/pack_icon.png', packIcon],

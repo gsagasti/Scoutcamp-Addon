@@ -2,22 +2,36 @@
 import type { Vector3 } from "@minecraft/server";
 import type { Build } from "../build.js";
 import { Safe } from "../helpers/safe.js";
-import { Entities, Items } from "../ids.js";
+import type { Dimensions, LocalBox } from "../world/dimensions.js";
 import { Frame } from "../world/frame.js";
 import { Piece, type PlaceResult } from "./piece.js";
 
 export class TentPiece extends Piece {
   public readonly kind = "tent";
-  public override readonly consumes = Items.ROLLED_TENT;
-  public override readonly returns = Items.ROLLED_TENT;
+  public override readonly needsAim = false;
+  public override readonly returns: string;
 
-  constructor(private readonly floorHeight: number) {
-    super("tent", 10, [], { u: 0, v: 0, y: floorHeight + 1 });
+  // rolledItem: the item that is used up when the tent goes up and comes back when it is taken down
+  constructor(
+    private readonly dims: Dimensions,
+    step: number,
+    public readonly entityId: string,
+    public override readonly consumes: string,
+  ) {
+    const f = dims.footprint;
+    super("tent", step, [], { u: (f.uMin + f.uMax + 1) / 2, v: (f.vMin + f.vMax + 1) / 2, y: dims.floorHeight + 1 });
+    this.returns = consumes;
   }
 
   // The entity sits at the ridge, 3 blocks above the floor, so its small hitbox never covers the bed or the boards
   public ridge(build: Build): Vector3 {
-    return build.frame.platformCenter(this.floorHeight + 3);
+    return build.frame.platformCenter(this.dims.floorHeight + 3);
+  }
+
+  // No cells: the marks outline the floor instead
+  public override outline(): LocalBox {
+    const f = this.dims.footprint;
+    return { uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: this.dims.floorHeight, yMax: this.dims.floorHeight };
   }
 
   public override canPlace(build: Build): PlaceResult {
@@ -32,7 +46,7 @@ export class TentPiece extends Piece {
     // The model's ridge runs along its z axis; +90 turns it along u so the open ends face the ladder side
     const yaw = Frame.yawOf(build.data.facing) + 90;
     try {
-      const entity = dim.spawnEntity(Entities.TENT, this.ridge(build), { initialRotation: yaw });
+      const entity = dim.spawnEntity(this.entityId, this.ridge(build), { initialRotation: yaw });
       entity.setRotation({ x: 0, y: yaw });
       build.data.tentEntity = entity.id;
     } catch (e) {
@@ -55,12 +69,12 @@ export class TentPiece extends Piece {
   }
 
   public override isIntact(build: Build): boolean {
-    return build.data.tentEntity !== undefined && Safe.entity(build.data.tentEntity)?.typeId === Entities.TENT;
+    return build.data.tentEntity !== undefined && Safe.entity(build.data.tentEntity)?.typeId === this.entityId;
   }
 
   public override dropReturns(build: Build): void {
     const dim = build.dimension();
-    if (dim) Safe.spawnItem(dim, Items.ROLLED_TENT, 1, build.frame.platformCenter(this.floorHeight + 1));
+    if (dim) Safe.spawnItem(dim, this.returns, 1, build.frame.platformCenter(this.dims.floorHeight + 1));
   }
 
   protected writeCell(): boolean {

@@ -9,7 +9,7 @@ export const Keys = {
   BAR_PREVIEW_OK: "scoutcamp.bar.preview_ok",
   BAR_PREVIEW_BAD: "scoutcamp.bar.preview_bad", // %s reason
   BAR_STEP: (layoutId: string, step: number): string => `scoutcamp.${layoutId}.bar.step${step}`,
-  BAR_DONE: "scoutcamp.bar.done",
+  BAR_DONE: (layoutId: string): string => `scoutcamp.${layoutId}.bar.done`,
 
   // Step names: scoutcamp.<layout>.step.<N>
   STEP_NAME: (layoutId: string, step: number): string => `scoutcamp.${layoutId}.step.${step}`,
@@ -17,8 +17,11 @@ export const Keys = {
   // Titles
   TITLE_STEP_DONE: "scoutcamp.title.step_done", // %s step name
   TITLE_NEXT: "scoutcamp.title.next", // %s next step name
-  TITLE_FINISHED: "scoutcamp.title.finished",
-  TITLE_FINISHED_SUB: "scoutcamp.title.finished_sub",
+  TITLE_FINISHED: (layoutId: string): string => `scoutcamp.${layoutId}.title.finished`,
+  TITLE_FINISHED_SUB: (layoutId: string): string => `scoutcamp.${layoutId}.title.finished_sub`,
+
+  // Construction names (Golden Book, unlock message)
+  LAYOUT_NAME: (layoutId: string): string => `scoutcamp.${layoutId}.name`,
 
   // Chat messages
   MSG_WELCOME: "scoutcamp.msg.welcome",
@@ -34,7 +37,7 @@ export const Keys = {
   MSG_BLOCKED: "scoutcamp.msg.blocked",
   MSG_HAS_BUILD: "scoutcamp.msg.has_build",
   MSG_PROGRESS: "scoutcamp.msg.progress", // %1$s step name, %2$s "x/y"
-  MSG_STATUS: "scoutcamp.msg.status", // %1$s step number, %2$s step name, %3$s "x/y"
+  MSG_STATUS: "scoutcamp.msg.status", // %1$s "step/steps", %2$s step name, %3$s "x/y"
   MSG_STATUS_NEED: "scoutcamp.msg.status_need", // %1$s material, %2$s recipe
   MSG_PLAN_RETURNED: "scoutcamp.msg.plan_returned",
   MSG_LOG_TAKEN: "scoutcamp.msg.log_taken",
@@ -42,6 +45,22 @@ export const Keys = {
   MSG_TENT_REMOVED: "scoutcamp.msg.tent_removed",
   MSG_PIECE_REMOVED: "scoutcamp.msg.piece_removed", // %s piece name
   MSG_CANNOT_PLACE_HERE: "scoutcamp.msg.cannot_place_here",
+  MSG_PIECE_LOST: "scoutcamp.msg.piece_lost", // %s piece name
+  MSG_UNLOCKED: "scoutcamp.msg.unlocked", // %s construction name
+
+  // Golden Book (forms)
+  BOOK_TITLE: "scoutcamp.book.title",
+  BOOK_INTRO: "scoutcamp.book.intro",
+  BOOK_PROGRESS: "scoutcamp.book.progress", // %1$s construction name, %2$s times finished
+  BOOK_LOCKED: "scoutcamp.book.locked", // %1$s construction name, %2$s the one to finish first
+  BOOK_CURRENT: "scoutcamp.book.current", // %1$s construction name, %2$s "step/steps", %3$s step name
+  BOOK_HOW_TO: "scoutcamp.book.how_to", // %s construction name (button)
+  BOOK_STEP: "scoutcamp.book.step", // %1$s number, %2$s step name, %3$s item name
+  BOOK_STEP_WORLD: "scoutcamp.book.step_world", // %1$s number, %2$s step name (no item)
+  BOOK_MATERIALS: "scoutcamp.book.materials", // header
+  BOOK_MATERIAL: "scoutcamp.book.material", // %1$s amount, %2$s item name, %3$s recipe
+  BOOK_BACK: "scoutcamp.book.back",
+  BOOK_CLOSE: "scoutcamp.book.close",
 
   // Preview reasons (%s of BAR_PREVIEW_BAD)
   REASON: (reason: string): string => `scoutcamp.reason.${reason}`,
@@ -78,6 +97,11 @@ export class Text {
   public static itemName(itemId: string): RawMessage {
     if (itemId === Items.LADDER) return { translate: "tile.ladder.name" };
     return { translate: `item.${itemId}` };
+  }
+
+  // Several messages one under the other
+  public static lines(...parts: RawMessage[]): RawMessage {
+    return { rawtext: parts.flatMap((p, i) => (i === 0 ? [p] : [{ text: "\n" }, p])) };
   }
 
   public static recipeOf(itemId: string): RawMessage {

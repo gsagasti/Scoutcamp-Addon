@@ -37,12 +37,13 @@ export class Store {
   // Validates saved JSON field by field; undefined when anything is off
   private static parse(raw: unknown): Build | undefined {
     if (!Safe.isRecord(raw)) return undefined;
-    const { id, dimension, origin, facing, owner, placed, complete, tentEntity } = raw;
-    const layout = Layouts.byId(typeof raw.layout === "string" ? raw.layout : Layouts.default.id);
+    const { id, dimension, origin, facing, owner, placed, complete, recorded, tentEntity } = raw;
+    const layout = Layouts.byId(typeof raw.layout === "string" ? raw.layout : Layouts.first.id);
     if (!layout || typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return undefined;
     if (!Safe.isRecord(origin) || !Safe.isInt(origin.x) || !Safe.isInt(origin.y) || !Safe.isInt(origin.z)) return undefined;
     if (!Frame.isFacing(facing) || !Safe.isStringArray(placed) || typeof complete !== "boolean") return undefined;
     if (tentEntity !== undefined && typeof tentEntity !== "string") return undefined;
+    if (recorded !== undefined && typeof recorded !== "boolean") return undefined;
     const data: BuildData = {
       id,
       layout: layout.id,
@@ -54,6 +55,7 @@ export class Store {
       complete,
     };
     if (tentEntity !== undefined) data.tentEntity = tentEntity;
+    if (recorded !== undefined) data.recorded = recorded;
     return new Build(data, layout);
   }
 

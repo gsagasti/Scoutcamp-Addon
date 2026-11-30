@@ -6,7 +6,9 @@ import { Safe } from "../helpers/safe.js";
 import { Sound } from "../helpers/sound.js";
 import { Keys, Text } from "../helpers/text.js";
 import { Vec } from "../helpers/vec.js";
-import { Items, Particles, Sounds } from "../ids.js";
+import { Particles, Sounds } from "../ids.js";
+import { Layouts } from "../layouts/registry.js";
+import type { Piece } from "../pieces/piece.js";
 import { store } from "../store.js";
 
 export interface Box {
@@ -25,7 +27,7 @@ export class Hud {
   }
 
   public barFor(build: Build, progress: StepProgress) {
-    if (progress.step > build.layout.stepCount) return Text.t(Keys.BAR_DONE);
+    if (progress.step > build.layout.stepCount) return Text.t(Keys.BAR_DONE(build.layout.id));
     if (progress.step === 1 || progress.step === build.layout.stepCount) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
     return Text.t(Keys.BAR_STEP(build.layout.id, progress.step), String(progress.done)); // the lang text carries "/total"
   }
@@ -59,8 +61,14 @@ export class Hud {
         }
       }
     }
-    for (const p of this.playersNear(build, Hud.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
-    if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
+    for (const p of this.playersNear(build, Hud.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED(build.layout.id)), Text.t(Keys.TITLE_FINISHED_SUB(build.layout.id)));
+    if (actor) Text.send(actor, Text.t(Keys.BAR_DONE(build.layout.id)));
+  }
+
+  // Pieces that disappeared without a player breaking them: everyone near hears which ones
+  public announceLost(build: Build, lost: readonly Piece[]): void {
+    const kinds = [...new Set(lost.map((p) => p.kind))];
+    for (const p of this.playersNear(build, Hud.MARKS_RANGE)) for (const kind of kinds) Text.send(p, Text.t(Keys.MSG_PIECE_LOST, Text.t(Keys.PIECE(kind))));
   }
 
   public playersNear(build: Build, range: number): Player[] {
@@ -94,7 +102,7 @@ export class Hud {
 
   private updateBars(): void {
     for (const player of world.getAllPlayers()) {
-      if (!player.isValid || Safe.mainhand(player)?.typeId === Items.PLAN) continue; // the preview owns the bar
+      if (!player.isValid || Layouts.byPlan(Safe.mainhand(player)?.typeId ?? "")) continue; // the preview owns the bar
       const build = store.nearest(player.dimension.id, player.location, Hud.NEAR_RANGE, true);
       if (build) {
         Text.actionBar(player, this.barFor(build, build.progress()));
@@ -102,7 +110,7 @@ export class Hud {
       }
       const done = store.nearest(player.dimension.id, player.location, Hud.NEAR_RANGE, false);
       const when = done && this.completedAt.get(done.data.id);
-      if (when !== undefined && system.currentTick - when < 1200) Text.actionBar(player, Text.t(Keys.BAR_DONE)); // "tent ready" shows for a minute
+      if (done && when !== undefined && system.currentTick - when < 1200) Text.actionBar(player, Text.t(Keys.BAR_DONE(done.layout.id))); // "tent ready" shows for a minute
     }
   }
 
@@ -124,14 +132,11 @@ export class Hud {
       const players = this.playersNear(build, Hud.MARKS_RANGE).filter((p) => Hud.looksAt(p, build.frame.platformCenter(1)));
       const progress = build.progress();
       if (players.length === 0 || progress.step > build.layout.stepCount) continue;
-      const boxes = build.pendingPieces(progress.step).flatMap((p) => {
+      const pending = build.pendingPieces(progress.step);
+      const boxes = pending.slice(0, pending[0]?.sequential ? 1 : undefined).flatMap((p) => {
         const local = p.outline();
         return local ? [build.frame.worldBox(local)] : [];
       });
-      if (progress.step === build.layout.stepCount) {
-        const { footprint: f, floorHeight } = build.layout.dims; // the tent has no cells: outline the floor
-        boxes.push(build.frame.worldBox({ uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: floorHeight, yMax: floorHeight }));
-      }
       for (const player of players) for (const box of boxes) this.drawBox(player, box, Particles.WHITE);
     }
   }

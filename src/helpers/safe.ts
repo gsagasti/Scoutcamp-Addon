@@ -101,6 +101,24 @@ export class Safe {
     }
   }
 
+  public static playerProperty(player: Player, key: string): string | number | boolean | Vector3 | undefined {
+    try {
+      return player.getDynamicProperty(key);
+    } catch {
+      return undefined;
+    }
+  }
+
+  public static setPlayerProperty(player: Player, key: string, value: string | number | boolean | undefined): boolean {
+    try {
+      player.setDynamicProperty(key, value);
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] player property ${key}: ${String(e)}`);
+      return false;
+    }
+  }
+
   public static json(text: string): unknown {
     try {
       return JSON.parse(text) as unknown;

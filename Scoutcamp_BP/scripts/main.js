@@ -1,5 +1,5 @@
 // src/main.ts
-import { ItemStack as ItemStack4, system as system7, world as world8 } from "@minecraft/server";
+import { ItemStack as ItemStack5, system as system7, world as world10 } from "@minecraft/server";
 
 // src/helpers/safe.ts
 import { world, system, EquipmentSlot, ItemStack } from "@minecraft/server";
@@ -86,6 +86,22 @@ var Safe = class _Safe {
       return false;
     }
   }
+  static playerProperty(player, key) {
+    try {
+      return player.getDynamicProperty(key);
+    } catch {
+      return void 0;
+    }
+  }
+  static setPlayerProperty(player, key, value) {
+    try {
+      player.setDynamicProperty(key, value);
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] player property ${key}: ${String(e)}`);
+      return false;
+    }
+  }
   static json(text) {
     try {
       return JSON.parse(text);
@@ -143,7 +159,7 @@ var BlockStates = {
   FACING: "scoutcamp:facing"
 };
 var Items = {
-  PLAN: "scoutcamp:tent_plan",
+  TENT_PLAN: "scoutcamp:tent_plan",
   LONG_LOG: "scoutcamp:long_log",
   JOIST: "scoutcamp:joist",
   BOARD: "scoutcamp:board",
@@ -151,11 +167,18 @@ var Items = {
   NAIL: "scoutcamp:nail",
   HAMMER: "scoutcamp:hammer",
   ROLLED_TENT: "scoutcamp:rolled_tent",
+  BIG_TENT_PLAN: "scoutcamp:big_tent_plan",
+  ROLLED_BIG_TENT: "scoutcamp:rolled_big_tent",
+  GOLDEN_BOOK: "scoutcamp:golden_book",
   LADDER: "minecraft:ladder"
 };
-var Entities = {
-  GROUND_LOG: "scoutcamp:ground_log",
-  TENT: "scoutcamp:tent"
+var Entities = class _Entities {
+  static GROUND_LOG = "scoutcamp:ground_log";
+  static TENT = "scoutcamp:tent";
+  static BIG_TENT = "scoutcamp:big_tent";
+  static isTent(typeId) {
+    return typeId === _Entities.TENT || typeId === _Entities.BIG_TENT;
+  }
 };
 var Particles = {
   WHITE: "scoutcamp:mark_white",
@@ -178,7 +201,9 @@ var Props = {
   BUILD_PREFIX: "scoutcamp:build:",
   NEXT_ID: "scoutcamp:next_id",
   PLAYER_GOT_PLAN: "scoutcamp:got_plan",
-  PLAYER_CARRY_SLOT: "scoutcamp:carry_slot"
+  PLAYER_CARRY_SLOT: "scoutcamp:carry_slot",
+  PLAYER_BOOK: "scoutcamp:book"
+  // JSON: constructions finished per layout and unlocked layouts
 };
 var ScriptEvents = {
   KIT: "scoutcamp:kit",
@@ -195,7 +220,7 @@ var Keys = {
   BAR_PREVIEW_BAD: "scoutcamp.bar.preview_bad",
   // %s reason
   BAR_STEP: (layoutId, step) => `scoutcamp.${layoutId}.bar.step${step}`,
-  BAR_DONE: "scoutcamp.bar.done",
+  BAR_DONE: (layoutId) => `scoutcamp.${layoutId}.bar.done`,
   // Step names: scoutcamp.<layout>.step.<N>
   STEP_NAME: (layoutId, step) => `scoutcamp.${layoutId}.step.${step}`,
   // Titles
@@ -203,8 +228,10 @@ var Keys = {
   // %s step name
   TITLE_NEXT: "scoutcamp.title.next",
   // %s next step name
-  TITLE_FINISHED: "scoutcamp.title.finished",
-  TITLE_FINISHED_SUB: "scoutcamp.title.finished_sub",
+  TITLE_FINISHED: (layoutId) => `scoutcamp.${layoutId}.title.finished`,
+  TITLE_FINISHED_SUB: (layoutId) => `scoutcamp.${layoutId}.title.finished_sub`,
+  // Construction names (Golden Book, unlock message)
+  LAYOUT_NAME: (layoutId) => `scoutcamp.${layoutId}.name`,
   // Chat messages
   MSG_WELCOME: "scoutcamp.msg.welcome",
   MSG_STAKED: "scoutcamp.msg.staked",
@@ -224,7 +251,7 @@ var Keys = {
   MSG_PROGRESS: "scoutcamp.msg.progress",
   // %1$s step name, %2$s "x/y"
   MSG_STATUS: "scoutcamp.msg.status",
-  // %1$s step number, %2$s step name, %3$s "x/y"
+  // %1$s "step/steps", %2$s step name, %3$s "x/y"
   MSG_STATUS_NEED: "scoutcamp.msg.status_need",
   // %1$s material, %2$s recipe
   MSG_PLAN_RETURNED: "scoutcamp.msg.plan_returned",
@@ -234,6 +261,31 @@ var Keys = {
   MSG_PIECE_REMOVED: "scoutcamp.msg.piece_removed",
   // %s piece name
   MSG_CANNOT_PLACE_HERE: "scoutcamp.msg.cannot_place_here",
+  MSG_PIECE_LOST: "scoutcamp.msg.piece_lost",
+  // %s piece name
+  MSG_UNLOCKED: "scoutcamp.msg.unlocked",
+  // %s construction name
+  // Golden Book (forms)
+  BOOK_TITLE: "scoutcamp.book.title",
+  BOOK_INTRO: "scoutcamp.book.intro",
+  BOOK_PROGRESS: "scoutcamp.book.progress",
+  // %1$s construction name, %2$s times finished
+  BOOK_LOCKED: "scoutcamp.book.locked",
+  // %1$s construction name, %2$s the one to finish first
+  BOOK_CURRENT: "scoutcamp.book.current",
+  // %1$s construction name, %2$s "step/steps", %3$s step name
+  BOOK_HOW_TO: "scoutcamp.book.how_to",
+  // %s construction name (button)
+  BOOK_STEP: "scoutcamp.book.step",
+  // %1$s number, %2$s step name, %3$s item name
+  BOOK_STEP_WORLD: "scoutcamp.book.step_world",
+  // %1$s number, %2$s step name (no item)
+  BOOK_MATERIALS: "scoutcamp.book.materials",
+  // header
+  BOOK_MATERIAL: "scoutcamp.book.material",
+  // %1$s amount, %2$s item name, %3$s recipe
+  BOOK_BACK: "scoutcamp.book.back",
+  BOOK_CLOSE: "scoutcamp.book.close",
   // Preview reasons (%s of BAR_PREVIEW_BAD)
   REASON: (reason) => `scoutcamp.reason.${reason}`,
   // Piece names for MSG_REMOVE_FIRST / MSG_PIECE_REMOVED
@@ -264,6 +316,10 @@ var Text = class _Text {
   static itemName(itemId) {
     if (itemId === Items.LADDER) return { translate: "tile.ladder.name" };
     return { translate: `item.${itemId}` };
+  }
+  // Several messages one under the other
+  static lines(...parts) {
+    return { rawtext: parts.flatMap((p, i) => i === 0 ? [p] : [{ text: "\n" }, p]) };
   }
   static recipeOf(itemId) {
     const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
@@ -297,162 +353,6 @@ var Text = class _Text {
     }
   }
 };
-
-// src/helpers/sound.ts
-var Sound = class {
-  // Only this player hears it (feedback for their own action)
-  static to(player, sound) {
-    try {
-      player.playSound(sound.id, { pitch: sound.pitch, volume: 1 });
-    } catch {
-    }
-  }
-  // Everybody nearby hears it (a piece being placed)
-  static at(dimension, location, sound) {
-    try {
-      dimension.playSound(sound.id, location, { pitch: sound.pitch, volume: 1 });
-    } catch {
-    }
-  }
-};
-
-// src/systems/hud.ts
-import { system as system2, world as world2 } from "@minecraft/server";
-
-// src/helpers/vec.ts
-var Vec = class {
-  static floor(v) {
-    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
-  }
-  static key(dimensionId, p) {
-    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
-  }
-  static distance(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  }
-  // Integers from a to b, both included
-  static range(a, b) {
-    return Array.from({ length: b - a + 1 }, (_, i) => a + i);
-  }
-  static boxesOverlap(a, b) {
-    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
-  }
-};
-
-// src/systems/hud.ts
-var Hud = class _Hud {
-  static NEAR_RANGE = 16;
-  // a player this close to a build sees its bar and step titles
-  static MARKS_RANGE = 24;
-  // and this close, the particle marks
-  completedAt = /* @__PURE__ */ new Map();
-  start() {
-    system2.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), 10);
-    system2.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), 20);
-  }
-  barFor(build, progress) {
-    if (progress.step > build.layout.stepCount) return Text.t(Keys.BAR_DONE);
-    if (progress.step === 1 || progress.step === build.layout.stepCount) return Text.t(Keys.BAR_STEP(build.layout.id, progress.step));
-    return Text.t(Keys.BAR_STEP(build.layout.id, progress.step), String(progress.done));
-  }
-  // Step completed → sound + title for everyone near; otherwise a short progress line for the player who acted
-  announceChange(build, before, actor) {
-    const after = build.progress();
-    const stepName = (step) => Text.t(Keys.STEP_NAME(build.layout.id, step));
-    if (after.step > before.step && after.step <= build.layout.stepCount) {
-      const dim = build.dimension();
-      if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
-      for (const p of this.playersNear(build, _Hud.NEAR_RANGE))
-        Text.title(p, Text.t(Keys.TITLE_STEP_DONE, stepName(before.step)), Text.t(Keys.TITLE_NEXT, stepName(after.step)));
-    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= build.layout.stepCount) {
-      Text.send(actor, Text.t(Keys.MSG_PROGRESS, stepName(after.step), `${after.done}/${after.total}`));
-    }
-  }
-  // The tent went up: fanfare, particles, final title
-  announceFinished(build, actor) {
-    this.completedAt.set(build.data.id, system2.currentTick);
-    const dim = build.dimension();
-    const c = build.frame.platformCenter(build.layout.dims.floorHeight + 1);
-    if (dim) {
-      Sound.at(dim, c, Sounds.TENT_DONE);
-      for (let i = 0; i < 24; i++) {
-        try {
-          dim.spawnParticle("minecraft:villager_happy", { x: c.x + (Math.random() - 0.5) * 4, y: c.y + Math.random() * 2.5, z: c.z + (Math.random() - 0.5) * 4 });
-        } catch {
-          break;
-        }
-      }
-    }
-    for (const p of this.playersNear(build, _Hud.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED), Text.t(Keys.TITLE_FINISHED_SUB));
-    if (actor) Text.send(actor, Text.t(Keys.BAR_DONE));
-  }
-  playersNear(build, range) {
-    try {
-      const c = build.frame.platformCenter(1);
-      return world2.getAllPlayers().filter((p) => p.isValid && p.dimension.id === build.data.dimension && Math.hypot(p.location.x - c.x, p.location.y - c.y, p.location.z - c.z) <= range);
-    } catch {
-      return [];
-    }
-  }
-  // Outline of a box drawn with particles only this player sees: one per block of edge, at most 80 per box
-  drawBox(player, { min, max }, particle) {
-    const axis = (a, b) => {
-      const n = Math.max(1, Math.round(b - a));
-      return Vec.range(0, n).map((i) => a + (b - a) * i / n);
-    };
-    const points = [];
-    for (const x of axis(min.x, max.x)) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
-    for (const y of axis(min.y, max.y)) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
-    for (const z of axis(min.z, max.z)) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
-    const stride = Math.max(1, Math.ceil(points.length / 80));
-    try {
-      for (let i = 0; i < points.length; i += stride) player.spawnParticle(particle, points[i] ?? min);
-    } catch {
-    }
-  }
-  updateBars() {
-    for (const player of world2.getAllPlayers()) {
-      if (!player.isValid || Safe.mainhand(player)?.typeId === Items.PLAN) continue;
-      const build = store.nearest(player.dimension.id, player.location, _Hud.NEAR_RANGE, true);
-      if (build) {
-        Text.actionBar(player, this.barFor(build, build.progress()));
-        continue;
-      }
-      const done = store.nearest(player.dimension.id, player.location, _Hud.NEAR_RANGE, false);
-      const when = done && this.completedAt.get(done.data.id);
-      if (when !== void 0 && system2.currentTick - when < 1200) Text.actionBar(player, Text.t(Keys.BAR_DONE));
-    }
-  }
-  // Is the point within the player's field of view (roughly a 140 degree cone)?
-  static looksAt(player, point) {
-    try {
-      const head = player.getHeadLocation();
-      const view = player.getViewDirection();
-      const d = Vec.distance(head, point);
-      return d < 2 || ((point.x - head.x) * view.x + (point.y - head.y) * view.y + (point.z - head.z) * view.z) / d > 0.35;
-    } catch {
-      return false;
-    }
-  }
-  drawMarks() {
-    for (const build of store.all()) {
-      if (build.data.complete) continue;
-      const players = this.playersNear(build, _Hud.MARKS_RANGE).filter((p) => _Hud.looksAt(p, build.frame.platformCenter(1)));
-      const progress = build.progress();
-      if (players.length === 0 || progress.step > build.layout.stepCount) continue;
-      const boxes = build.pendingPieces(progress.step).flatMap((p) => {
-        const local = p.outline();
-        return local ? [build.frame.worldBox(local)] : [];
-      });
-      if (progress.step === build.layout.stepCount) {
-        const { footprint: f, floorHeight } = build.layout.dims;
-        boxes.push(build.frame.worldBox({ uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: floorHeight, yMax: floorHeight }));
-      }
-      for (const player of players) for (const box of boxes) this.drawBox(player, box, Particles.WHITE);
-    }
-  }
-};
-var hud = new Hud();
 
 // src/world/frame.ts
 var Frame = class _Frame {
@@ -530,176 +430,179 @@ var Frame = class _Frame {
   }
 };
 
-// src/build.ts
-var Build = class {
-  constructor(data, layout) {
-    this.data = data;
-    this.layout = layout;
-    this.frame = new Frame(data.origin, data.facing, layout.dims);
-    this.placedSet = new Set(data.placed);
+// src/pieces/piece.ts
+import { LiquidType } from "@minecraft/server";
+var Piece = class _Piece {
+  constructor(id, step, cells, center) {
+    this.id = id;
+    this.step = step;
+    this.cells = cells;
+    this.center = center;
   }
-  frame;
-  placedSet;
-  dimension() {
-    return Safe.dimension(this.data.dimension);
-  }
-  isPlaced(pieceId) {
-    return this.placedSet.has(pieceId);
-  }
-  setPlaced(pieceId, on) {
-    if (on === this.placedSet.has(pieceId)) return false;
-    if (on) this.placedSet.add(pieceId);
-    else this.placedSet.delete(pieceId);
-    this.data.placed = [...this.placedSet];
-    return true;
-  }
-  placedPieces() {
-    return this.layout.pieces.filter((p) => this.placedSet.has(p.id));
-  }
-  // The current step is the first one with a pending piece, so removing a piece moves the build back
-  progress() {
-    for (let step = 1; step <= this.layout.stepCount; step++) {
-      const pieces = this.layout.ofStep(step);
-      const done = pieces.filter((p) => this.placedSet.has(p.id)).length;
-      if (done < pieces.length) return { step, done, total: pieces.length };
-    }
-    return { step: this.layout.stepCount + 1, done: 1, total: 1 };
-  }
-  pendingPieces(step) {
-    return this.layout.ofStep(step).filter((p) => !this.placedSet.has(p.id));
-  }
-  // The latest placed step as the disassembly order sees it (nails count with their board)
-  highestEffectiveStep() {
-    let step = 0;
-    let kind = "stake";
-    for (const p of this.placedPieces()) {
-      if (p.effectiveStep <= step) continue;
-      step = p.effectiveStep;
-      kind = p.kind === "nail" ? "board" : p.kind;
-    }
-    return { step, kind };
-  }
-  // Pieces (placed or not) that occupy a world cell
-  piecesAt(cell) {
-    return this.layout.pieces.filter(
-      (p) => p.cells.some((c) => {
-        const w = this.frame.cell(c);
-        return w.x === cell.x && w.y === cell.y && w.z === cell.z;
-      })
-    );
-  }
-  toJSON() {
-    return JSON.stringify(this.data);
-  }
-  // Writes the piece into the world and records it. Tells the actor when the spot is blocked.
-  place(piece, actor) {
-    const before = this.progress();
-    const result = piece.canPlace(this);
-    if (result !== "ok" || !piece.write(this)) {
-      if (actor) {
-        if (result !== "ok") Text.send(actor, Text.t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
-        Sound.to(actor, Sounds.DENIED);
-      }
+  consumes = void 0;
+  // item used up when placed
+  unitsConsumed = 1;
+  // how many of it (nails: three per board)
+  returns = void 0;
+  // item given back when removed
+  countedFromWorld = false;
+  // holes and ladders: the world says whether they are placed
+  sequential = false;
+  // boards and nails: within the step only the first pending one is marked and placeable
+  needsAim = true;
+  // false for the tent: using the item anywhere near the build is enough
+  sound = Sounds.PLACE_WOOD;
+  // Air, or a plant/snow layer that water would wash away
+  static isFree(block) {
+    try {
+      if (block.isAir) return true;
+      if (block.isLiquid || block.typeId.startsWith("scoutcamp:")) return false;
+      return block.canBeDestroyedByLiquidSpread(LiquidType.Water);
+    } catch {
       return false;
     }
-    this.setPlaced(piece.id, true);
-    const dim = this.dimension();
-    if (dim && piece.kind !== "tent") Sound.at(dim, this.frame.point(piece.center), piece.sound);
-    this.afterChange(before, actor);
-    return true;
   }
-  // Removes a placed piece (and whatever comes off with it), returns the material, re-evaluates the step.
-  // Removing the stake cancels the whole build.
-  remove(piece, actor) {
-    const before = this.progress();
-    if (piece === this.layout.stake) return this.cancel(actor);
-    for (const p of piece.removedWith(this)) {
-      p.erase(this);
-      this.setPlaced(p.id, false);
-      p.dropReturns(this);
-    }
-    const dim = this.dimension();
-    if (dim) Sound.at(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
-    if (actor) Text.send(actor, Text.t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, Text.t(Keys.PIECE(piece.kind))));
-    this.afterChange(before, actor);
-  }
-  // The stake comes out: the plan goes back to the ground and the build is forgotten
-  cancel(actor) {
-    this.layout.stake.erase(this);
-    const dim = this.dimension();
-    if (dim) {
-      Safe.spawnItem(dim, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
-      Sound.at(dim, this.frame.point(this.layout.stake.center), Sounds.PLACE_WOOD);
-    }
-    store.remove(this.data.id);
-    if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
-  }
-  // Debug: erase every placed piece and forget the build. Also sweeps any addon block left in the build's
-  // cells and the tent entity, so a build that lost track of its pieces still comes out clean.
-  destroy() {
-    for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
-    this.layout.tent.erase(this);
-    const dim = this.dimension();
-    if (dim) {
-      for (const c of this.layout.pieces.flatMap((p) => p.cells)) {
-        const block = Safe.block(dim, this.frame.cell(c));
-        if (block?.typeId.startsWith("scoutcamp:")) Safe.guarded("destroy.sweep", () => block.setType("minecraft:air"));
-      }
-    }
-    store.remove(this.data.id);
-  }
-  // Compares the saved state with the world. Holes and ladders are counted from the world; other missing
-  // pieces are given up as lost. Unreadable cells leave the build untouched.
-  syncWithWorld(actor) {
-    const before = this.progress();
-    let changed = false;
-    for (const piece of this.layout.pieces) {
-      if (this.data.complete && piece !== this.layout.tent) continue;
-      if (!piece.countedFromWorld && !this.isPlaced(piece.id)) continue;
-      const intact = piece.isIntact(this);
-      if (intact === void 0) continue;
-      if (piece.countedFromWorld) {
-        if (this.setPlaced(piece.id, intact)) changed = true;
-      } else if (!intact && this.isPlaced(piece.id)) {
-        if (piece === this.layout.stake && piece.canPlace(this) === "ok" && piece.write(this)) continue;
-        if (piece === this.layout.tent) piece.erase(this);
-        this.setPlaced(piece.id, false);
-        changed = true;
-      }
-    }
-    if (this.placedSet.size === 0 || !this.isPlaced(this.layout.stake.id) && !this.data.complete) {
-      const dim2 = this.dimension();
-      if (dim2) Safe.spawnItem(dim2, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
-      store.remove(this.data.id);
+  static setAir(block) {
+    try {
+      block.setType("minecraft:air");
       return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] setAir: ${String(e)}`);
+      return false;
     }
-    if (!changed) return false;
-    const after = this.progress();
-    const dim = this.dimension();
-    if (actor && dim && after.step === before.step && after.done > before.done) Sound.at(dim, actor.location, this.layout.ofStep(after.step)[0]?.sound ?? Sounds.PLACE_WOOD);
-    this.afterChange(before, actor);
+  }
+  // Step used for the disassembly order (nails override this to count with their board)
+  get effectiveStep() {
+    return this.step;
+  }
+  // Pieces that come off together with this one, this one last
+  removedWith(build) {
+    void build;
+    return [this];
+  }
+  // Fractional local box for the particle outline
+  outline() {
+    if (this.cells.length === 0) return void 0;
+    const us = this.cells.map((c) => c.u);
+    const vs = this.cells.map((c) => c.v);
+    const ys = this.cells.map((c) => c.y);
+    return { uMin: Math.min(...us), uMax: Math.max(...us) + 1, vMin: Math.min(...vs), vMax: Math.max(...vs) + 1, yMin: Math.min(...ys), yMax: Math.max(...ys) + 1 };
+  }
+  // All cells read safely; undefined when any of them cannot be read
+  readCells(build) {
+    const dim = build.dimension();
+    if (!dim) return void 0;
+    const out = [];
+    for (const local of this.cells) {
+      const cell = build.frame.cell(local);
+      const block = Safe.block(dim, cell);
+      if (!block) return void 0;
+      out.push({ local, cell, block });
+    }
+    return out;
+  }
+  canPlace(build) {
+    const reads = this.readCells(build);
+    if (!reads) return "unreadable";
+    return reads.every((r) => this.cellIsFree(r, build)) ? "ok" : "blocked";
+  }
+  cellIsFree(r, build) {
+    void build;
+    return _Piece.isFree(r.block);
+  }
+  // Writes the piece into the world. Assumes canPlace returned "ok" in this same tick.
+  write(build) {
+    const reads = this.readCells(build);
+    return reads !== void 0 && reads.map((r) => this.writeCell(r, build)).every(Boolean);
+  }
+  // Removes the piece from the world (all its cells, or only its states where the cell is shared)
+  erase(build) {
+    const reads = this.readCells(build);
+    if (!reads) return false;
+    for (const r of reads) this.eraseCell(r, build);
     return true;
   }
-  // Debug "skip": every pending piece of the current step goes in, no materials needed
-  forceStep(operator) {
-    const before = this.progress();
-    if (before.step > this.layout.stepCount) return 0;
-    let n = 0;
-    for (const piece of this.pendingPieces(before.step)) {
-      if (!piece.force(this)) continue;
-      this.setPlaced(piece.id, true);
-      n++;
-    }
-    this.afterChange(before, operator);
-    return n;
+  // undefined = cells unreadable (leave the build alone)
+  isIntact(build) {
+    const reads = this.readCells(build);
+    return reads && reads.every((r) => this.cellIsIntact(r, build));
   }
-  // Shared epilogue after any change: keep the complete flag honest, persist, tell the players
-  afterChange(before, actor) {
-    const justFinished = !this.data.complete && this.progress().step > this.layout.stepCount;
-    this.data.complete = this.progress().step > this.layout.stepCount;
-    store.save(this);
-    if (justFinished) hud.announceFinished(this, actor);
-    else hud.announceChange(this, before, actor);
+  // Debug "skip": put the piece in no matter what the player did
+  force(build) {
+    return this.canPlace(build) === "ok" && this.write(build);
+  }
+  dropReturns(build) {
+    const dim = build.dimension();
+    if (dim && this.returns) Safe.spawnItem(dim, this.returns, 1, build.frame.point(this.center));
+  }
+};
+
+// src/pieces/tent.ts
+var TentPiece = class extends Piece {
+  // rolledItem: the item that is used up when the tent goes up and comes back when it is taken down
+  constructor(dims, step, entityId, consumes) {
+    const f = dims.footprint;
+    super("tent", step, [], { u: (f.uMin + f.uMax + 1) / 2, v: (f.vMin + f.vMax + 1) / 2, y: dims.floorHeight + 1 });
+    this.dims = dims;
+    this.entityId = entityId;
+    this.consumes = consumes;
+    this.returns = consumes;
+  }
+  kind = "tent";
+  needsAim = false;
+  returns;
+  // The entity sits at the ridge, 3 blocks above the floor, so its small hitbox never covers the bed or the boards
+  ridge(build) {
+    return build.frame.platformCenter(this.dims.floorHeight + 3);
+  }
+  // No cells: the marks outline the floor instead
+  outline() {
+    const f = this.dims.footprint;
+    return { uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: this.dims.floorHeight, yMax: this.dims.floorHeight };
+  }
+  canPlace(build) {
+    const dim = build.dimension();
+    if (!dim || !Safe.block(dim, this.ridge(build))) return "unreadable";
+    return this.isIntact(build) ? "blocked" : "ok";
+  }
+  write(build) {
+    const dim = build.dimension();
+    if (!dim) return false;
+    const yaw = Frame.yawOf(build.data.facing) + 90;
+    try {
+      const entity = dim.spawnEntity(this.entityId, this.ridge(build), { initialRotation: yaw });
+      entity.setRotation({ x: 0, y: yaw });
+      build.data.tentEntity = entity.id;
+    } catch (e) {
+      console.warn(`[scoutcamp] spawn tent: ${String(e)}`);
+      return false;
+    }
+    build.layout.stake.erase(build);
+    return true;
+  }
+  erase(build) {
+    try {
+      if (build.data.tentEntity) Safe.entity(build.data.tentEntity)?.remove();
+    } catch {
+    }
+    build.data.tentEntity = void 0;
+    if (build.layout.stake.canPlace(build) === "ok") build.layout.stake.write(build);
+    return true;
+  }
+  isIntact(build) {
+    return build.data.tentEntity !== void 0 && Safe.entity(build.data.tentEntity)?.typeId === this.entityId;
+  }
+  dropReturns(build) {
+    const dim = build.dimension();
+    if (dim) Safe.spawnItem(dim, this.returns, 1, build.frame.platformCenter(this.dims.floorHeight + 1));
+  }
+  writeCell() {
+    return true;
+  }
+  eraseCell() {
+  }
+  cellIsIntact() {
+    return true;
   }
 };
 
@@ -794,8 +697,48 @@ var DeckCell = class _DeckCell {
   }
 };
 
+// src/helpers/vec.ts
+var Vec = class {
+  static floor(v) {
+    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
+  }
+  static key(dimensionId, p) {
+    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
+  }
+  static distance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  }
+  // Integers from a to b, both included
+  static range(a, b) {
+    return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  }
+  static boxesOverlap(a, b) {
+    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
+  }
+};
+
 // src/systems/carry.ts
-import { ItemLockMode, ItemStack as ItemStack2, system as system3, world as world3 } from "@minecraft/server";
+import { ItemLockMode, ItemStack as ItemStack2, system as system2, world as world2 } from "@minecraft/server";
+
+// src/helpers/sound.ts
+var Sound = class {
+  // Only this player hears it (feedback for their own action)
+  static to(player, sound) {
+    try {
+      player.playSound(sound.id, { pitch: sound.pitch, volume: 1 });
+    } catch {
+    }
+  }
+  // Everybody nearby hears it (a piece being placed)
+  static at(dimension, location, sound) {
+    try {
+      dimension.playSound(sound.id, location, { pitch: sound.pitch, volume: 1 });
+    } catch {
+    }
+  }
+};
+
+// src/systems/carry.ts
 var Carry = class _Carry {
   static TICK = 4;
   // how often the carried slot is checked; stray logs are scanned every 5th time
@@ -806,7 +749,7 @@ var Carry = class _Carry {
   start() {
     if (this.started) return;
     this.started = true;
-    world3.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
+    world2.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
       Safe.guarded("carry.interact", () => {
         if (ev.target.typeId !== Entities.GROUND_LOG) return;
         ev.cancel = true;
@@ -815,14 +758,14 @@ var Carry = class _Carry {
         Safe.defer("carry.pickUp", () => this.pickUp(playerId, entityId));
       });
     });
-    world3.afterEvents.entityDie.subscribe((ev) => Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id)), { entityTypes: ["minecraft:player"] });
-    world3.afterEvents.playerSpawn.subscribe((ev) => ev.initialSpawn && Safe.guarded("carry.spawn", () => this.revalidate(ev.player)));
-    world3.afterEvents.playerLeave.subscribe((ev) => this.slots.delete(ev.playerId));
-    system3.runInterval(() => {
+    world2.afterEvents.entityDie.subscribe((ev) => Safe.guarded("carry.die", () => this.onDeath(ev.deadEntity.id)), { entityTypes: ["minecraft:player"] });
+    world2.afterEvents.playerSpawn.subscribe((ev) => ev.initialSpawn && Safe.guarded("carry.spawn", () => this.revalidate(ev.player)));
+    world2.afterEvents.playerLeave.subscribe((ev) => this.slots.delete(ev.playerId));
+    system2.runInterval(() => {
       const scanStrays = ++this.ticks % 5 === 0;
-      Safe.guarded("carry.tick", () => world3.getAllPlayers().forEach((p) => Safe.guarded("carry.player", () => this.tickPlayer(p, scanStrays))));
+      Safe.guarded("carry.tick", () => world2.getAllPlayers().forEach((p) => Safe.guarded("carry.player", () => this.tickPlayer(p, scanStrays))));
     }, _Carry.TICK);
-    Safe.guarded("carry.start", () => world3.getAllPlayers().forEach((p) => this.revalidate(p)));
+    Safe.guarded("carry.start", () => world2.getAllPlayers().forEach((p) => this.revalidate(p)));
   }
   // True only when the selected slot really holds the locked log (the map alone is not trusted)
   isCarrying(player) {
@@ -1086,107 +1029,6 @@ var Carry = class _Carry {
 };
 var carry = new Carry();
 
-// src/pieces/piece.ts
-import { LiquidType } from "@minecraft/server";
-var Piece = class _Piece {
-  constructor(id, step, cells, center) {
-    this.id = id;
-    this.step = step;
-    this.cells = cells;
-    this.center = center;
-  }
-  consumes = void 0;
-  // item used up when placed
-  returns = void 0;
-  // item given back when removed
-  countedFromWorld = false;
-  // holes and ladders: the world says whether they are placed
-  sound = Sounds.PLACE_WOOD;
-  // Air, or a plant/snow layer that water would wash away
-  static isFree(block) {
-    try {
-      if (block.isAir) return true;
-      if (block.isLiquid || block.typeId.startsWith("scoutcamp:")) return false;
-      return block.canBeDestroyedByLiquidSpread(LiquidType.Water);
-    } catch {
-      return false;
-    }
-  }
-  static setAir(block) {
-    try {
-      block.setType("minecraft:air");
-      return true;
-    } catch (e) {
-      console.warn(`[scoutcamp] setAir: ${String(e)}`);
-      return false;
-    }
-  }
-  // Step used for the disassembly order (nails override this to count with their board)
-  get effectiveStep() {
-    return this.step;
-  }
-  // Pieces that come off together with this one, this one last
-  removedWith(build) {
-    void build;
-    return [this];
-  }
-  // Fractional local box for the particle outline
-  outline() {
-    if (this.cells.length === 0) return void 0;
-    const us = this.cells.map((c) => c.u);
-    const vs = this.cells.map((c) => c.v);
-    const ys = this.cells.map((c) => c.y);
-    return { uMin: Math.min(...us), uMax: Math.max(...us) + 1, vMin: Math.min(...vs), vMax: Math.max(...vs) + 1, yMin: Math.min(...ys), yMax: Math.max(...ys) + 1 };
-  }
-  // All cells read safely; undefined when any of them cannot be read
-  readCells(build) {
-    const dim = build.dimension();
-    if (!dim) return void 0;
-    const out = [];
-    for (const local of this.cells) {
-      const cell = build.frame.cell(local);
-      const block = Safe.block(dim, cell);
-      if (!block) return void 0;
-      out.push({ local, cell, block });
-    }
-    return out;
-  }
-  canPlace(build) {
-    const reads = this.readCells(build);
-    if (!reads) return "unreadable";
-    return reads.every((r) => this.cellIsFree(r, build)) ? "ok" : "blocked";
-  }
-  cellIsFree(r, build) {
-    void build;
-    return _Piece.isFree(r.block);
-  }
-  // Writes the piece into the world. Assumes canPlace returned "ok" in this same tick.
-  write(build) {
-    const reads = this.readCells(build);
-    return reads !== void 0 && reads.map((r) => this.writeCell(r, build)).every(Boolean);
-  }
-  // Removes the piece from the world (all its cells, or only its states where the cell is shared)
-  erase(build) {
-    const reads = this.readCells(build);
-    if (!reads) return false;
-    for (const r of reads) this.eraseCell(r, build);
-    return true;
-  }
-  // undefined = cells unreadable (leave the build alone)
-  isIntact(build) {
-    const reads = this.readCells(build);
-    return reads && reads.every((r) => this.cellIsIntact(r, build));
-  }
-  // Debug "skip": put the piece in no matter what the player did
-  force(build) {
-    return this.canPlace(build) === "ok" && this.write(build);
-  }
-  dropReturns(build) {
-    const dim = build.dimension();
-    if (dim && this.returns) Safe.spawnItem(dim, this.returns, 1, build.frame.point(this.center));
-  }
-};
-
 // src/pieces/deck_piece.ts
 var DeckPiece = class extends Piece {
   constructor(id, step, cells, center, deck) {
@@ -1259,6 +1101,7 @@ var BoardPiece = class _BoardPiece extends DeckPiece {
   consumes = Items.BOARD;
   returns = Items.BOARD;
   sound = Sounds.PLACE_BOARD;
+  sequential = true;
   // Outline of a board or of its nails: the half of the row it occupies, between the joists and its top
   static box(cells, half, topPx) {
     const first = cells[0];
@@ -1367,7 +1210,7 @@ var LashPiece = class extends DeckPiece {
 };
 
 // src/pieces/nail.ts
-var NailPiece = class extends DeckPiece {
+var NailPiece = class _NailPiece extends DeckPiece {
   constructor(v, half, uMin, uMax, deckY) {
     super(
       `nail_v${v}_${half}`,
@@ -1379,8 +1222,11 @@ var NailPiece = class extends DeckPiece {
     this.half = half;
     this.boardId = `board_v${v}_${half}`;
   }
+  static PER_BOARD = 3;
   kind = "nail";
   consumes = Items.NAIL;
+  unitsConsumed = _NailPiece.PER_BOARD;
+  sequential = true;
   sound = Sounds.NAIL;
   boardId;
   get effectiveStep() {
@@ -1434,9 +1280,13 @@ var PostPiece = class extends LogPiece {
 // src/pieces/stake.ts
 var StakePiece = class extends Piece {
   kind = "stake";
-  returns = Items.PLAN;
   constructor(cell) {
     super("stake", 1, [cell], { u: cell.u + 0.5, v: cell.v + 0.5, y: cell.y + 0.5 });
+  }
+  // Gives back the plan of whatever construction the stake started
+  dropReturns(build) {
+    const dim = build.dimension();
+    if (dim) Safe.spawnItem(dim, build.layout.planItem, 1, build.frame.point(this.center));
   }
   writeCell(r) {
     try {
@@ -1454,67 +1304,9 @@ var StakePiece = class extends Piece {
   }
 };
 
-// src/pieces/tent.ts
-var TentPiece = class extends Piece {
-  constructor(floorHeight) {
-    super("tent", 10, [], { u: 0, v: 0, y: floorHeight + 1 });
-    this.floorHeight = floorHeight;
-  }
-  kind = "tent";
-  consumes = Items.ROLLED_TENT;
-  returns = Items.ROLLED_TENT;
-  // The entity sits at the ridge, 3 blocks above the floor, so its small hitbox never covers the bed or the boards
-  ridge(build) {
-    return build.frame.platformCenter(this.floorHeight + 3);
-  }
-  canPlace(build) {
-    const dim = build.dimension();
-    if (!dim || !Safe.block(dim, this.ridge(build))) return "unreadable";
-    return this.isIntact(build) ? "blocked" : "ok";
-  }
-  write(build) {
-    const dim = build.dimension();
-    if (!dim) return false;
-    const yaw = Frame.yawOf(build.data.facing) + 90;
-    try {
-      const entity = dim.spawnEntity(Entities.TENT, this.ridge(build), { initialRotation: yaw });
-      entity.setRotation({ x: 0, y: yaw });
-      build.data.tentEntity = entity.id;
-    } catch (e) {
-      console.warn(`[scoutcamp] spawn tent: ${String(e)}`);
-      return false;
-    }
-    build.layout.stake.erase(build);
-    return true;
-  }
-  erase(build) {
-    try {
-      if (build.data.tentEntity) Safe.entity(build.data.tentEntity)?.remove();
-    } catch {
-    }
-    build.data.tentEntity = void 0;
-    if (build.layout.stake.canPlace(build) === "ok") build.layout.stake.write(build);
-    return true;
-  }
-  isIntact(build) {
-    return build.data.tentEntity !== void 0 && Safe.entity(build.data.tentEntity)?.typeId === Entities.TENT;
-  }
-  dropReturns(build) {
-    const dim = build.dimension();
-    if (dim) Safe.spawnItem(dim, Items.ROLLED_TENT, 1, build.frame.platformCenter(this.floorHeight + 1));
-  }
-  writeCell() {
-    return true;
-  }
-  eraseCell() {
-  }
-  cellIsIntact() {
-    return true;
-  }
-};
-
 // src/layouts/layout.ts
 var Layout = class {
+  // constructions without a tent (a table, a grill) leave it undefined
   get stepCount() {
     return Math.max(...this.pieces.map((p) => p.step));
   }
@@ -1528,11 +1320,67 @@ var Layout = class {
   stepItem(step) {
     return this.ofStep(step)[0]?.consumes;
   }
+  // Bill of materials: every item the pieces consume, with how many (nails per board, not per nail piece)
+  materials() {
+    const out = /* @__PURE__ */ new Map();
+    for (const p of this.pieces) if (p.consumes) out.set(p.consumes, (out.get(p.consumes) ?? 0) + p.unitsConsumed);
+    return out;
+  }
+};
+
+// src/layouts/arched_platform.ts
+var ArchedPlatformLayout = class extends Layout {
+  stake = new StakePiece({ u: 1, v: -1, y: 0 });
+  // archRows: the v of each arch (beam row). Posts of the first arch are notched toward -v, the others toward +v.
+  platformPieces(archRows) {
+    const { corners, footprint: fp, ladder, deckY } = this.dims;
+    const rows = Vec.range(fp.vMin, fp.vMax);
+    const halves = ["a", "b"];
+    return [
+      this.stake,
+      ...corners.map((c, i) => new HolePiece(i, c)),
+      ...corners.map((c, i) => new PostPiece(i, c, deckY, c.v === fp.vMin)),
+      ...archRows.map((v) => new BeamPiece(v, fp.uMin, fp.uMax, deckY)),
+      ...corners.map((c, i) => new LashPiece(i, c, deckY)),
+      new JoistPiece(0, "center", fp.vMin, fp.vMax, deckY),
+      new JoistPiece(1, "offset", fp.vMin, fp.vMax, deckY),
+      new JoistPiece(3, "center", fp.vMin, fp.vMax, deckY),
+      ...ladder.ys.map((y) => new LadderPiece(ladder.u, ladder.v, y)),
+      ...rows.flatMap((v) => halves.map((h) => new BoardPiece(v, h, fp.uMin, fp.uMax, deckY))),
+      ...rows.flatMap((v) => halves.map((h) => new NailPiece(v, h, fp.uMin, fp.uMax, deckY)))
+    ];
+  }
+};
+
+// src/layouts/big_tent.ts
+var BigTentLayout = class extends ArchedPlatformLayout {
+  id = "big_tent";
+  planItem = Items.BIG_TENT_PLAN;
+  dims = {
+    stake: { u: 1, v: -1, y: 0 },
+    footprint: { uMin: 0, uMax: 3, vMin: 0, vMax: 6 },
+    volume: { uMin: -1, uMax: 3, vMin: -1, vMax: 6, yMin: -1, yMax: 5 },
+    corners: [
+      { u: 0, v: 0 },
+      { u: 3, v: 0 },
+      { u: 0, v: 3 },
+      { u: 3, v: 3 },
+      { u: 0, v: 6 },
+      { u: 3, v: 6 }
+    ],
+    ladder: { u: -1, v: 0, ys: [0, 1, 2] },
+    deckY: 2,
+    floorHeight: 2 + DeckPx.BOARD_TOP / 16,
+    mobFreeRadius: 32
+  };
+  tent = new TentPiece(this.dims, 10, Entities.BIG_TENT, Items.ROLLED_BIG_TENT);
+  pieces = this.platformPieces([0, 3, 6]).concat(this.tent);
 };
 
 // src/layouts/small_tent.ts
-var SmallTentLayout = class extends Layout {
+var SmallTentLayout = class extends ArchedPlatformLayout {
   id = "small_tent";
+  planItem = Items.TENT_PLAN;
   dims = {
     stake: { u: 1, v: -1, y: 0 },
     footprint: { uMin: 0, uMax: 3, vMin: 0, vMax: 3 },
@@ -1545,38 +1393,374 @@ var SmallTentLayout = class extends Layout {
     ],
     ladder: { u: -1, v: 0, ys: [0, 1, 2] },
     deckY: 2,
-    floorHeight: 2 + DeckPx.BOARD_TOP / 16
+    floorHeight: 2 + DeckPx.BOARD_TOP / 16,
+    mobFreeRadius: 24
   };
-  stake = new StakePiece(this.dims.stake);
-  tent = new TentPiece(this.dims.floorHeight);
-  pieces;
-  constructor() {
-    super();
-    const { corners, footprint: fp, ladder, deckY } = this.dims;
-    const halves = ["a", "b"];
-    this.pieces = [
-      this.stake,
-      ...corners.map((c, i) => new HolePiece(i, c)),
-      ...corners.map((c, i) => new PostPiece(i, c, deckY, c.v === fp.vMin)),
-      ...[fp.vMin, fp.vMax].map((v) => new BeamPiece(v, fp.uMin, fp.uMax, deckY)),
-      ...corners.map((c, i) => new LashPiece(i, c, deckY)),
-      new JoistPiece(0, "center", fp.vMin, fp.vMax, deckY),
-      new JoistPiece(1, "offset", fp.vMin, fp.vMax, deckY),
-      new JoistPiece(3, "center", fp.vMin, fp.vMax, deckY),
-      ...ladder.ys.map((y) => new LadderPiece(ladder.u, ladder.v, y)),
-      ...[0, 1, 2, 3].flatMap((v) => halves.map((h) => new BoardPiece(v, h, fp.uMin, fp.uMax, deckY))),
-      ...[0, 1, 2, 3].flatMap((v) => halves.map((h) => new NailPiece(v, h, fp.uMin, fp.uMax, deckY))),
-      this.tent
-    ];
-  }
+  tent = new TentPiece(this.dims, 10, Entities.TENT, Items.ROLLED_TENT);
+  pieces = this.platformPieces([0, 3]).concat(this.tent);
 };
 
 // src/layouts/registry.ts
 var Layouts = class _Layouts {
-  static default = new SmallTentLayout();
-  static all = [_Layouts.default];
+  static first = new SmallTentLayout();
+  static all = [_Layouts.first, new BigTentLayout()];
   static byId(id) {
     return _Layouts.all.find((l) => l.id === id);
+  }
+  static byPlan(itemId) {
+    return _Layouts.all.find((l) => l.planItem === itemId);
+  }
+  // The construction unlocked by finishing this one
+  static after(layout) {
+    return _Layouts.all[_Layouts.all.indexOf(layout) + 1];
+  }
+};
+
+// src/progress.ts
+import { ItemStack as ItemStack3 } from "@minecraft/server";
+var Progress = class {
+  of(playerId) {
+    const player = Safe.player(playerId);
+    const raw = player ? Safe.playerProperty(player, Props.PLAYER_BOOK) : void 0;
+    const data = typeof raw === "string" ? Safe.json(raw) : void 0;
+    const book2 = { finished: {}, unlocked: [Layouts.first.id] };
+    if (!Safe.isRecord(data)) return book2;
+    if (Safe.isRecord(data.finished)) {
+      for (const [id, n] of Object.entries(data.finished)) if (Layouts.byId(id) && Safe.isInt(n)) book2.finished[id] = n;
+    }
+    if (Safe.isStringArray(data.unlocked)) {
+      for (const id of data.unlocked) if (Layouts.byId(id) && !book2.unlocked.includes(id)) book2.unlocked.push(id);
+    }
+    return book2;
+  }
+  isUnlocked(playerId, layout) {
+    return this.of(playerId).unlocked.includes(layout.id);
+  }
+  // Finished builds of this player that were not written down yet (they were offline when it happened)
+  catchUp(player) {
+    for (const b of store.all()) if (b.data.owner === player.id && b.data.complete && !b.data.recorded && this.recordFinished(player.id, b.layout)) b.markRecorded();
+  }
+  // One more finished construction in the book; the first time, the next plan is unlocked and handed over.
+  // False when the owner is offline: the build stays unrecorded and catchUp writes it when they return.
+  recordFinished(playerId, layout) {
+    const player = Safe.player(playerId);
+    if (!player) return false;
+    const book2 = this.of(playerId);
+    book2.finished[layout.id] = (book2.finished[layout.id] ?? 0) + 1;
+    const next = Layouts.after(layout);
+    const unlocking = next !== void 0 && !book2.unlocked.includes(next.id);
+    if (next && unlocking) book2.unlocked.push(next.id);
+    Safe.setPlayerProperty(player, Props.PLAYER_BOOK, JSON.stringify(book2));
+    if (!next || !unlocking) return true;
+    const inv = Safe.inventory(player);
+    try {
+      const rest = inv?.addItem(new ItemStack3(next.planItem, 1));
+      if (rest) player.dimension.spawnItem(rest, player.location);
+    } catch (e) {
+      console.warn(`[scoutcamp] unlock ${next.id}: ${String(e)}`);
+    }
+    Text.send(player, Text.t(Keys.MSG_UNLOCKED, Text.t(Keys.LAYOUT_NAME(next.id))));
+    return true;
+  }
+};
+var progress = new Progress();
+
+// src/systems/hud.ts
+import { system as system3, world as world3 } from "@minecraft/server";
+var Hud = class _Hud {
+  static NEAR_RANGE = 16;
+  // a player this close to a build sees its bar and step titles
+  static MARKS_RANGE = 24;
+  // and this close, the particle marks
+  completedAt = /* @__PURE__ */ new Map();
+  start() {
+    system3.runInterval(() => Safe.guarded("hud.bar", () => this.updateBars()), 10);
+    system3.runInterval(() => Safe.guarded("hud.marks", () => this.drawMarks()), 20);
+  }
+  barFor(build, progress2) {
+    if (progress2.step > build.layout.stepCount) return Text.t(Keys.BAR_DONE(build.layout.id));
+    if (progress2.step === 1 || progress2.step === build.layout.stepCount) return Text.t(Keys.BAR_STEP(build.layout.id, progress2.step));
+    return Text.t(Keys.BAR_STEP(build.layout.id, progress2.step), String(progress2.done));
+  }
+  // Step completed → sound + title for everyone near; otherwise a short progress line for the player who acted
+  announceChange(build, before, actor) {
+    const after = build.progress();
+    const stepName = (step) => Text.t(Keys.STEP_NAME(build.layout.id, step));
+    if (after.step > before.step && after.step <= build.layout.stepCount) {
+      const dim = build.dimension();
+      if (dim) Sound.at(dim, build.frame.platformCenter(1), Sounds.STEP_DONE);
+      for (const p of this.playersNear(build, _Hud.NEAR_RANGE))
+        Text.title(p, Text.t(Keys.TITLE_STEP_DONE, stepName(before.step)), Text.t(Keys.TITLE_NEXT, stepName(after.step)));
+    } else if (actor && after.step === before.step && after.done !== before.done && after.step <= build.layout.stepCount) {
+      Text.send(actor, Text.t(Keys.MSG_PROGRESS, stepName(after.step), `${after.done}/${after.total}`));
+    }
+  }
+  // The tent went up: fanfare, particles, final title
+  announceFinished(build, actor) {
+    this.completedAt.set(build.data.id, system3.currentTick);
+    const dim = build.dimension();
+    const c = build.frame.platformCenter(build.layout.dims.floorHeight + 1);
+    if (dim) {
+      Sound.at(dim, c, Sounds.TENT_DONE);
+      for (let i = 0; i < 24; i++) {
+        try {
+          dim.spawnParticle("minecraft:villager_happy", { x: c.x + (Math.random() - 0.5) * 4, y: c.y + Math.random() * 2.5, z: c.z + (Math.random() - 0.5) * 4 });
+        } catch {
+          break;
+        }
+      }
+    }
+    for (const p of this.playersNear(build, _Hud.MARKS_RANGE)) Text.title(p, Text.t(Keys.TITLE_FINISHED(build.layout.id)), Text.t(Keys.TITLE_FINISHED_SUB(build.layout.id)));
+    if (actor) Text.send(actor, Text.t(Keys.BAR_DONE(build.layout.id)));
+  }
+  // Pieces that disappeared without a player breaking them: everyone near hears which ones
+  announceLost(build, lost) {
+    const kinds = [...new Set(lost.map((p) => p.kind))];
+    for (const p of this.playersNear(build, _Hud.MARKS_RANGE)) for (const kind of kinds) Text.send(p, Text.t(Keys.MSG_PIECE_LOST, Text.t(Keys.PIECE(kind))));
+  }
+  playersNear(build, range) {
+    try {
+      const c = build.frame.platformCenter(1);
+      return world3.getAllPlayers().filter((p) => p.isValid && p.dimension.id === build.data.dimension && Math.hypot(p.location.x - c.x, p.location.y - c.y, p.location.z - c.z) <= range);
+    } catch {
+      return [];
+    }
+  }
+  // Outline of a box drawn with particles only this player sees: one per block of edge, at most 80 per box
+  drawBox(player, { min, max }, particle) {
+    const axis = (a, b) => {
+      const n = Math.max(1, Math.round(b - a));
+      return Vec.range(0, n).map((i) => a + (b - a) * i / n);
+    };
+    const points = [];
+    for (const x of axis(min.x, max.x)) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) points.push({ x, y, z });
+    for (const y of axis(min.y, max.y)) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) points.push({ x, y, z });
+    for (const z of axis(min.z, max.z)) for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) points.push({ x, y, z });
+    const stride = Math.max(1, Math.ceil(points.length / 80));
+    try {
+      for (let i = 0; i < points.length; i += stride) player.spawnParticle(particle, points[i] ?? min);
+    } catch {
+    }
+  }
+  updateBars() {
+    for (const player of world3.getAllPlayers()) {
+      if (!player.isValid || Layouts.byPlan(Safe.mainhand(player)?.typeId ?? "")) continue;
+      const build = store.nearest(player.dimension.id, player.location, _Hud.NEAR_RANGE, true);
+      if (build) {
+        Text.actionBar(player, this.barFor(build, build.progress()));
+        continue;
+      }
+      const done = store.nearest(player.dimension.id, player.location, _Hud.NEAR_RANGE, false);
+      const when = done && this.completedAt.get(done.data.id);
+      if (done && when !== void 0 && system3.currentTick - when < 1200) Text.actionBar(player, Text.t(Keys.BAR_DONE(done.layout.id)));
+    }
+  }
+  // Is the point within the player's field of view (roughly a 140 degree cone)?
+  static looksAt(player, point) {
+    try {
+      const head = player.getHeadLocation();
+      const view = player.getViewDirection();
+      const d = Vec.distance(head, point);
+      return d < 2 || ((point.x - head.x) * view.x + (point.y - head.y) * view.y + (point.z - head.z) * view.z) / d > 0.35;
+    } catch {
+      return false;
+    }
+  }
+  drawMarks() {
+    for (const build of store.all()) {
+      if (build.data.complete) continue;
+      const players = this.playersNear(build, _Hud.MARKS_RANGE).filter((p) => _Hud.looksAt(p, build.frame.platformCenter(1)));
+      const progress2 = build.progress();
+      if (players.length === 0 || progress2.step > build.layout.stepCount) continue;
+      const pending = build.pendingPieces(progress2.step);
+      const boxes = pending.slice(0, pending[0]?.sequential ? 1 : void 0).flatMap((p) => {
+        const local = p.outline();
+        return local ? [build.frame.worldBox(local)] : [];
+      });
+      for (const player of players) for (const box of boxes) this.drawBox(player, box, Particles.WHITE);
+    }
+  }
+};
+var hud = new Hud();
+
+// src/build.ts
+var Build = class {
+  constructor(data, layout) {
+    this.data = data;
+    this.layout = layout;
+    this.frame = new Frame(data.origin, data.facing, layout.dims);
+    this.placedSet = new Set(data.placed);
+  }
+  frame;
+  placedSet;
+  dimension() {
+    return Safe.dimension(this.data.dimension);
+  }
+  isPlaced(pieceId) {
+    return this.placedSet.has(pieceId);
+  }
+  setPlaced(pieceId, on) {
+    if (on === this.placedSet.has(pieceId)) return false;
+    if (on) this.placedSet.add(pieceId);
+    else this.placedSet.delete(pieceId);
+    this.data.placed = [...this.placedSet];
+    return true;
+  }
+  // The owner's Golden Book caught up with this finished build (when they were offline at the time)
+  markRecorded() {
+    this.data.recorded = true;
+    store.save(this);
+  }
+  placedPieces() {
+    return this.layout.pieces.filter((p) => this.placedSet.has(p.id));
+  }
+  // The current step is the first one with a pending piece, so removing a piece moves the build back
+  progress() {
+    for (let step = 1; step <= this.layout.stepCount; step++) {
+      const pieces = this.layout.ofStep(step);
+      const done = pieces.filter((p) => this.placedSet.has(p.id)).length;
+      if (done < pieces.length) return { step, done, total: pieces.length };
+    }
+    return { step: this.layout.stepCount + 1, done: 1, total: 1 };
+  }
+  pendingPieces(step) {
+    return this.layout.ofStep(step).filter((p) => !this.placedSet.has(p.id));
+  }
+  // The latest placed step as the disassembly order sees it (nails count with their board)
+  highestEffectiveStep() {
+    let step = 0;
+    let kind = "stake";
+    for (const p of this.placedPieces()) {
+      if (p.effectiveStep <= step) continue;
+      step = p.effectiveStep;
+      kind = p.kind === "nail" ? "board" : p.kind;
+    }
+    return { step, kind };
+  }
+  // Pieces (placed or not) that occupy a world cell
+  piecesAt(cell) {
+    return this.layout.pieces.filter(
+      (p) => p.cells.some((c) => {
+        const w = this.frame.cell(c);
+        return w.x === cell.x && w.y === cell.y && w.z === cell.z;
+      })
+    );
+  }
+  toJSON() {
+    return JSON.stringify(this.data);
+  }
+  // Writes the piece into the world and records it. Tells the actor when the spot is blocked.
+  place(piece, actor) {
+    const before = this.progress();
+    const result = piece.canPlace(this);
+    if (result !== "ok" || !piece.write(this)) {
+      if (actor) {
+        if (result !== "ok") Text.send(actor, Text.t(result === "blocked" ? Keys.MSG_BLOCKED : Keys.MSG_CANNOT_PLACE_HERE));
+        Sound.to(actor, Sounds.DENIED);
+      }
+      return false;
+    }
+    this.setPlaced(piece.id, true);
+    const dim = this.dimension();
+    if (dim && piece.kind !== "tent") Sound.at(dim, this.frame.point(piece.center), piece.sound);
+    this.afterChange(before, actor);
+    return true;
+  }
+  // Removes a placed piece (and whatever comes off with it), returns the material, re-evaluates the step.
+  // Removing the stake cancels the whole build.
+  remove(piece, actor) {
+    const before = this.progress();
+    if (piece === this.layout.stake) return this.cancel(actor);
+    for (const p of piece.removedWith(this)) {
+      p.erase(this);
+      this.setPlaced(p.id, false);
+      p.dropReturns(this);
+    }
+    const dim = this.dimension();
+    if (dim) Sound.at(dim, this.frame.point(piece.center), Sounds.PLACE_WOOD);
+    if (actor) Text.send(actor, Text.t(piece.kind === "tent" ? Keys.MSG_TENT_REMOVED : Keys.MSG_PIECE_REMOVED, Text.t(Keys.PIECE(piece.kind))));
+    this.afterChange(before, actor);
+  }
+  // The stake comes out: the plan goes back to the ground and the build is forgotten
+  cancel(actor) {
+    this.layout.stake.erase(this);
+    this.layout.stake.dropReturns(this);
+    const dim = this.dimension();
+    if (dim) Sound.at(dim, this.frame.point(this.layout.stake.center), Sounds.PLACE_WOOD);
+    store.remove(this.data.id);
+    if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
+  }
+  // Debug: erase every placed piece and forget the build. Also sweeps any addon block left in the build's
+  // cells and the tent entity, so a build that lost track of its pieces still comes out clean.
+  destroy() {
+    for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
+    this.layout.tent?.erase(this);
+    const dim = this.dimension();
+    if (dim) {
+      for (const c of this.layout.pieces.flatMap((p) => p.cells)) {
+        const block = Safe.block(dim, this.frame.cell(c));
+        if (block?.typeId.startsWith("scoutcamp:")) Safe.guarded("destroy.sweep", () => block.setType("minecraft:air"));
+      }
+    }
+    store.remove(this.data.id);
+  }
+  // Compares the saved state with the world. Holes and ladders are counted from the world; other missing
+  // pieces (explosions, pistons, water, /fill: anything that bypasses the player) are given up as lost and
+  // the players near are told. Unreadable cells leave the build untouched.
+  syncWithWorld(actor) {
+    const before = this.progress();
+    let changed = false;
+    const lost = [];
+    for (const piece of this.layout.pieces) {
+      if (!piece.countedFromWorld && !this.isPlaced(piece.id)) continue;
+      if (piece === this.layout.stake && this.data.complete) continue;
+      const intact = piece.isIntact(this);
+      if (intact === void 0) continue;
+      if (piece.countedFromWorld) {
+        if (this.setPlaced(piece.id, intact)) changed = true;
+      } else if (!intact && this.isPlaced(piece.id)) {
+        if (piece === this.layout.stake && piece.canPlace(this) === "ok" && piece.write(this)) continue;
+        if (piece === this.layout.tent) piece.erase(this);
+        this.setPlaced(piece.id, false);
+        lost.push(piece);
+        changed = true;
+      }
+    }
+    if (this.placedSet.size === 0 || !this.isPlaced(this.layout.stake.id) && !this.data.complete) {
+      this.layout.stake.dropReturns(this);
+      store.remove(this.data.id);
+      return true;
+    }
+    if (lost.length > 0) hud.announceLost(this, lost);
+    if (!changed) return false;
+    const after = this.progress();
+    const dim = this.dimension();
+    if (actor && dim && after.step === before.step && after.done > before.done) Sound.at(dim, actor.location, this.layout.ofStep(after.step)[0]?.sound ?? Sounds.PLACE_WOOD);
+    this.afterChange(before, actor);
+    return true;
+  }
+  // Debug "skip": every pending piece of the current step goes in, no materials needed
+  forceStep(operator) {
+    const before = this.progress();
+    if (before.step > this.layout.stepCount) return 0;
+    let n = 0;
+    for (const piece of this.pendingPieces(before.step)) {
+      if (!piece.force(this)) continue;
+      this.setPlaced(piece.id, true);
+      n++;
+    }
+    this.afterChange(before, operator);
+    return n;
+  }
+  // Shared epilogue after any change: keep the complete flag honest, persist, tell the players, and the first
+  // time it is finished write it in the owner's Golden Book
+  afterChange(before, actor) {
+    const justFinished = !this.data.complete && this.progress().step > this.layout.stepCount;
+    this.data.complete = this.progress().step > this.layout.stepCount;
+    if (justFinished && !this.data.recorded) this.data.recorded = progress.recordFinished(this.data.owner, this.layout);
+    store.save(this);
+    if (justFinished) hud.announceFinished(this, actor);
+    else hud.announceChange(this, before, actor);
   }
 };
 
@@ -1609,12 +1793,13 @@ var Store = class _Store {
   // Validates saved JSON field by field; undefined when anything is off
   static parse(raw) {
     if (!Safe.isRecord(raw)) return void 0;
-    const { id, dimension, origin, facing, owner, placed, complete, tentEntity } = raw;
-    const layout = Layouts.byId(typeof raw.layout === "string" ? raw.layout : Layouts.default.id);
+    const { id, dimension, origin, facing, owner, placed, complete, recorded, tentEntity } = raw;
+    const layout = Layouts.byId(typeof raw.layout === "string" ? raw.layout : Layouts.first.id);
     if (!layout || typeof id !== "string" || typeof dimension !== "string" || typeof owner !== "string") return void 0;
     if (!Safe.isRecord(origin) || !Safe.isInt(origin.x) || !Safe.isInt(origin.y) || !Safe.isInt(origin.z)) return void 0;
     if (!Frame.isFacing(facing) || !Safe.isStringArray(placed) || typeof complete !== "boolean") return void 0;
     if (tentEntity !== void 0 && typeof tentEntity !== "string") return void 0;
+    if (recorded !== void 0 && typeof recorded !== "boolean") return void 0;
     const data = {
       id,
       layout: layout.id,
@@ -1626,6 +1811,7 @@ var Store = class _Store {
       complete
     };
     if (tentEntity !== void 0) data.tentEntity = tentEntity;
+    if (recorded !== void 0) data.recorded = recorded;
     return new Build(data, layout);
   }
   all() {
@@ -1697,11 +1883,64 @@ var Store = class _Store {
 };
 var store = new Store();
 
-// src/systems/breaking.ts
+// src/systems/book.ts
 import { world as world4 } from "@minecraft/server";
+import { ActionFormData } from "@minecraft/server-ui";
+var Book = class {
+  // The Builder hands over the use of the book item; here only the owners who missed their entry are caught up
+  start() {
+    world4.afterEvents.playerSpawn.subscribe((ev) => ev.initialSpawn && Safe.guarded("book.catchUp", () => progress.catchUp(ev.player)));
+  }
+  open(player) {
+    const book2 = progress.of(player.id);
+    const lines = [Text.t(Keys.BOOK_INTRO)];
+    for (const layout of Layouts.all) {
+      const unlockedBy = Layouts.all[Layouts.all.indexOf(layout) - 1];
+      lines.push(
+        book2.unlocked.includes(layout.id) || !unlockedBy ? Text.t(Keys.BOOK_PROGRESS, Text.t(Keys.LAYOUT_NAME(layout.id)), String(book2.finished[layout.id] ?? 0)) : Text.t(Keys.BOOK_LOCKED, Text.t(Keys.LAYOUT_NAME(layout.id)), Text.t(Keys.LAYOUT_NAME(unlockedBy.id)))
+      );
+    }
+    const current = store.unfinishedOf(player.id);
+    if (current) {
+      const p = current.progress();
+      lines.push(
+        Text.t(Keys.BOOK_CURRENT, Text.t(Keys.LAYOUT_NAME(current.layout.id)), `${p.step}/${current.layout.stepCount}`, Text.t(Keys.STEP_NAME(current.layout.id, p.step)))
+      );
+    }
+    const form = new ActionFormData().title(Text.t(Keys.BOOK_TITLE)).body(Text.lines(...lines));
+    for (const layout of Layouts.all) form.button(Text.t(Keys.BOOK_HOW_TO, Text.t(Keys.LAYOUT_NAME(layout.id))));
+    form.button(Text.t(Keys.BOOK_CLOSE));
+    const playerId = player.id;
+    form.show(player).then((r) => {
+      const layout = r.selection === void 0 ? void 0 : Layouts.all[r.selection];
+      const p = Safe.player(playerId);
+      if (layout && p) this.chapter(p, layout);
+    }).catch((e) => console.warn(`[scoutcamp] book: ${String(e)}`));
+  }
+  // One construction: its steps in order, then the full bill of materials with recipes
+  chapter(player, layout) {
+    const lines = [];
+    for (let step = 1; step <= layout.stepCount; step++) {
+      const item = layout.stepItem(step);
+      const name = Text.t(Keys.STEP_NAME(layout.id, step));
+      lines.push(item ? Text.t(Keys.BOOK_STEP, String(step), name, Text.itemName(item)) : Text.t(Keys.BOOK_STEP_WORLD, String(step), name));
+    }
+    lines.push({ text: "" }, Text.t(Keys.BOOK_MATERIALS));
+    for (const [item, amount] of layout.materials()) lines.push(Text.t(Keys.BOOK_MATERIAL, String(amount), Text.itemName(item), Text.recipeOf(item)));
+    const playerId = player.id;
+    new ActionFormData().title(Text.t(Keys.LAYOUT_NAME(layout.id))).body(Text.lines(...lines)).button(Text.t(Keys.BOOK_BACK)).show(player).then((r) => {
+      const p = Safe.player(playerId);
+      if (r.selection === 0 && p) this.open(p);
+    }).catch((e) => console.warn(`[scoutcamp] book chapter: ${String(e)}`));
+  }
+};
+var book = new Book();
+
+// src/systems/breaking.ts
+import { world as world5 } from "@minecraft/server";
 var Breaking = class {
   start() {
-    world4.beforeEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("breaking.before", () => void (this.onBreak(ev.block, ev.player) && (ev.cancel = true))));
+    world5.beforeEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("breaking.before", () => void (this.onBreak(ev.block, ev.player) && (ev.cancel = true))));
   }
   // Returns true when the break was taken over by the script (and vanilla must be cancelled)
   onBreak(block, player) {
@@ -1750,7 +1989,7 @@ var Breaking = class {
 var breaking = new Breaking();
 
 // src/systems/builder.ts
-import { system as system5, world as world6 } from "@minecraft/server";
+import { system as system5, world as world7 } from "@minecraft/server";
 
 // src/helpers/inventory.ts
 var Inventory = class _Inventory {
@@ -1816,7 +2055,7 @@ var Inventory = class _Inventory {
 };
 
 // src/systems/preview.ts
-import { system as system4, world as world5 } from "@minecraft/server";
+import { system as system4, world as world6 } from "@minecraft/server";
 
 // src/systems/site_validator.ts
 import { LiquidType as LiquidType2 } from "@minecraft/server";
@@ -1907,23 +2146,23 @@ var Preview = class {
     system4.runInterval(() => Safe.guarded("preview.tick", () => this.tick()), 4);
   }
   // Where the stake would go for what the player is looking at (up to 8 blocks): the air block above the targeted block
-  candidateFrame(player) {
+  candidateFrame(player, layout) {
     try {
       const hit = player.getBlockFromViewDirection({ maxDistance: 8, includeLiquidBlocks: false, includePassableBlocks: false });
-      return hit && new Frame({ x: hit.block.x, y: hit.block.y + 1, z: hit.block.z }, Frame.facingFromYaw(player.getRotation().y), Layouts.default.dims);
+      return hit && new Frame({ x: hit.block.x, y: hit.block.y + 1, z: hit.block.z }, Frame.facingFromYaw(player.getRotation().y), layout.dims);
     } catch {
       return void 0;
     }
   }
-  // The player used the plan: validate again from scratch and stake if the site is good
-  tryStake(player) {
-    const frame = this.candidateFrame(player);
+  // The player used a plan: validate again from scratch and stake if the site is good
+  tryStake(player, layout) {
+    const frame = this.candidateFrame(player, layout);
     if (!frame) return this.refuse(player, "no_target");
     const check = this.validator.validate(frame, player.dimension, player);
     if (!check.ok) return this.refuse(player, check.reason ?? "blocked");
-    const build = store.create(Layouts.default, player.dimension.id, frame, player.id);
+    const build = store.create(layout, player.dimension.id, frame, player.id);
     if (!build.place(build.layout.stake, player)) return store.remove(build.data.id);
-    Inventory.consumeHeld(player, Items.PLAN);
+    Inventory.consumeHeld(player, layout.planItem);
     Text.send(player, Text.t(Keys.MSG_STAKED));
   }
   refuse(player, reason) {
@@ -1931,8 +2170,9 @@ var Preview = class {
     Sound.to(player, Sounds.DENIED);
   }
   tick() {
-    for (const player of world5.getAllPlayers()) {
-      if (player.isValid && Safe.mainhand(player)?.typeId === Items.PLAN) this.showFor(player);
+    for (const player of world6.getAllPlayers()) {
+      const layout = player.isValid ? Layouts.byPlan(Safe.mainhand(player)?.typeId ?? "") : void 0;
+      if (layout) this.showFor(player, layout);
       else this.cache.delete(player.id);
     }
   }
@@ -1945,9 +2185,9 @@ var Preview = class {
     this.cache.set(player.id, { spot, check, tick: system4.currentTick });
     return check;
   }
-  showFor(player) {
-    const frame = this.candidateFrame(player);
-    if (!frame) return Text.actionBar(player, Text.t(Keys.BAR_STEP(Layouts.default.id, 1)));
+  showFor(player, layout) {
+    const frame = this.candidateFrame(player, layout);
+    if (!frame) return Text.actionBar(player, Text.t(Keys.BAR_STEP(layout.id, 1)));
     const check = this.checkCached(player, frame);
     Text.actionBar(player, check.ok ? Text.t(Keys.BAR_PREVIEW_OK) : Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(check.reason ?? "blocked"))));
     if (system4.currentTick % 20 >= 4) return;
@@ -1962,49 +2202,40 @@ var Preview = class {
 var preview = new Preview();
 
 // src/systems/builder.ts
-var Builder = class _Builder {
-  static NAILS_PER_BOARD = 3;
-  static LADDER_PLAN_B = false;
-  // the script places the ladder itself when vanilla won't attach it to the post
+var Builder = class {
   lastUseTick = /* @__PURE__ */ new Map();
+  audits = 0;
   start() {
-    world6.afterEvents.itemUse.subscribe((ev) => Safe.guarded("builder.itemUse", () => ev.source.isValid && this.handleUse(ev.source, ev.itemStack)));
-    world6.afterEvents.playerInteractWithBlock.subscribe((ev) => {
+    world7.afterEvents.itemUse.subscribe((ev) => Safe.guarded("builder.itemUse", () => ev.source.isValid && this.handleUse(ev.source, ev.itemStack)));
+    world7.afterEvents.playerInteractWithBlock.subscribe((ev) => {
       Safe.guarded("builder.interactBlock", () => {
         if (!ev.player.isValid) return;
         if (ev.beforeItemStack) this.handleUse(ev.player, ev.beforeItemStack);
         else if (ev.block.typeId === Blocks.STAKE) this.showStatus(ev.player, ev.block);
       });
     });
-    if (_Builder.LADDER_PLAN_B) this.subscribeLadderPlanB();
-    world6.afterEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
-    world6.afterEvents.playerPlaceBlock.subscribe((ev) => Safe.guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
+    world7.afterEvents.playerBreakBlock.subscribe((ev) => Safe.guarded("builder.afterBreak", () => this.syncAt(ev.block, ev.player)));
+    world7.afterEvents.playerPlaceBlock.subscribe((ev) => Safe.guarded("builder.afterPlace", () => this.syncAt(ev.block, ev.player)));
+    world7.beforeEvents.explosion.subscribe(
+      (ev) => Safe.guarded("builder.explosion", () => ev.setImpactedBlocks(ev.getImpactedBlocks().filter((b) => !b.typeId.startsWith("scoutcamp:"))))
+    );
+    world7.afterEvents.pistonActivate.subscribe(
+      (ev) => Safe.guarded("builder.piston", () => [ev.block.location, ...ev.piston.getAttachedBlocksLocations()].forEach((at) => this.syncCell(ev.dimension, at)))
+    );
     system5.runInterval(() => Safe.guarded("builder.audit", () => this.audit()), 40);
   }
-  subscribeLadderPlanB() {
-    world6.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
-      Safe.guarded("builder.ladderPlanB", () => {
-        if (ev.itemStack?.typeId !== Items.LADDER) return;
-        const build = this.nearestBuild(ev.player);
-        const step = build?.progress().step;
-        if (!build || step === void 0 || build.layout.stepItem(step) !== Items.LADDER) return;
-        const piece = this.pickByAim(ev.player, build, build.pendingPieces(step));
-        if (!piece) return;
-        ev.cancel = true;
-        const id = ev.player.id;
-        Safe.defer("builder.ladderPlanB.place", () => {
-          const p = Safe.player(id);
-          if (p) this.placeWithMaterials(build, piece, p);
-        });
-      });
-    });
-  }
   syncAt(block, player) {
-    for (const build of store.buildsAt(block.dimension.id, block.location))
-      system5.run(() => Safe.guarded("builder.sync", () => void build.syncWithWorld(player.isValid ? player : void 0)));
+    this.syncCell(block.dimension, block.location, player);
   }
+  syncCell(dimension, at, player) {
+    for (const build of store.buildsAt(dimension.id, Vec.floor(at)))
+      system5.run(() => Safe.guarded("builder.sync", () => void build.syncWithWorld(player?.isValid ? player : void 0)));
+  }
+  // Water, /fill and whatever else leaves no event: builds with players near are compared with the world every
+  // 2 s while in progress and every 20 s once finished
   audit() {
-    for (const build of store.all()) if (hud.playersNear(build, 48).length > 0) build.syncWithWorld();
+    this.audits++;
+    for (const build of store.all()) if ((!build.data.complete || this.audits % 10 === 0) && hud.playersNear(build, 48).length > 0) build.syncWithWorld();
   }
   nearestBuild(player) {
     return store.nearest(player.dimension.id, player.location, 14, true);
@@ -2013,16 +2244,18 @@ var Builder = class _Builder {
   handleUse(player, item) {
     if (!item.typeId.startsWith("scoutcamp:") || this.lastUseTick.get(player.id) === system5.currentTick) return;
     this.lastUseTick.set(player.id, system5.currentTick);
-    if (item.typeId === Items.PLAN) return preview.tryStake(player);
+    const layout = Layouts.byPlan(item.typeId);
+    if (layout) return preview.tryStake(player, layout);
+    if (item.typeId === Items.GOLDEN_BOOK) return book.open(player);
     const build = this.nearestBuild(player);
     if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
     const step = build.progress().step;
     if (step > build.layout.stepCount) return;
     if (build.layout.stepItem(step) !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(build.layout.id, step))));
     const pending = build.pendingPieces(step);
-    if (pending.some((p) => p instanceof NailPiece) && Inventory.count(player, Items.NAIL) < _Builder.NAILS_PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
-    const candidates = pending.filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId));
-    const piece = step === build.layout.stepCount ? candidates[0] : this.pickByAim(player, build, candidates);
+    if (pending.some((p) => p instanceof NailPiece) && Inventory.count(player, Items.NAIL) < NailPiece.PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
+    const candidates = pending.filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId)).slice(0, pending[0]?.sequential ? 1 : void 0);
+    const piece = candidates[0]?.needsAim === false ? candidates[0] : this.pickByAim(player, build, candidates);
     if (!piece) return this.refuse(player, Text.t(Keys.MSG_TOO_FAR));
     this.placeWithMaterials(build, piece, player);
   }
@@ -2039,7 +2272,7 @@ var Builder = class _Builder {
         if (!carry.consumeCarriedLog(player)) Inventory.consumeHeld(player, Items.LONG_LOG);
         break;
       case Items.NAIL:
-        Inventory.remove(player, Items.NAIL, _Builder.NAILS_PER_BOARD);
+        Inventory.remove(player, Items.NAIL, NailPiece.PER_BOARD);
         Inventory.wearHammer(player);
         break;
       default:
@@ -2078,8 +2311,8 @@ var Builder = class _Builder {
     const build = store.buildsAt(stakeBlock.dimension.id, stakeBlock.location)[0];
     if (!build) return;
     const p = build.progress();
-    if (p.step > build.layout.stepCount) return Text.send(player, Text.t(Keys.BAR_DONE));
-    Text.send(player, Text.t(Keys.MSG_STATUS, String(p.step), Text.t(Keys.STEP_NAME(build.layout.id, p.step)), `${p.done}/${p.total}`));
+    if (p.step > build.layout.stepCount) return Text.send(player, Text.t(Keys.BAR_DONE(build.layout.id)));
+    Text.send(player, Text.t(Keys.MSG_STATUS, `${p.step}/${build.layout.stepCount}`, Text.t(Keys.STEP_NAME(build.layout.id, p.step)), `${p.done}/${p.total}`));
     const need = build.layout.stepItem(p.step);
     if (!need) return;
     Text.send(player, Text.t(Keys.MSG_STATUS_NEED, Text.itemName(need), Text.recipeOf(need)));
@@ -2088,8 +2321,34 @@ var Builder = class _Builder {
 };
 var builder = new Builder();
 
+// src/systems/camp_zone.ts
+import { EntityInitializationCause, world as world8 } from "@minecraft/server";
+var CampZone = class {
+  start() {
+    world8.afterEvents.entitySpawn.subscribe(
+      (ev) => Safe.guarded("campZone.spawn", () => ev.cause === EntityInitializationCause.Spawned && this.isHostile(ev.entity) && this.inCamp(ev.entity) && ev.entity.remove())
+    );
+  }
+  isHostile(entity) {
+    try {
+      return entity.isValid && entity.getComponent("minecraft:type_family")?.hasTypeFamily("monster") === true;
+    } catch {
+      return false;
+    }
+  }
+  inCamp(entity) {
+    try {
+      const at = entity.location;
+      return store.all().some((b) => b.data.complete && b.data.dimension === entity.dimension.id && Vec.distance(b.frame.platformCenter(1), at) <= b.layout.dims.mobFreeRadius);
+    } catch {
+      return false;
+    }
+  }
+};
+var campZone = new CampZone();
+
 // src/systems/debug.ts
-import { ItemStack as ItemStack3, PlayerPermissionLevel, system as system6 } from "@minecraft/server";
+import { ItemStack as ItemStack4, PlayerPermissionLevel, system as system6 } from "@minecraft/server";
 var Debug = class {
   start() {
     system6.afterEvents.scriptEventReceive.subscribe(
@@ -2098,19 +2357,20 @@ var Debug = class {
           const player = ev.sourceEntity?.typeId === "minecraft:player" ? ev.sourceEntity : void 0;
           if (!player?.isValid) return console.warn("[scoutcamp] scriptevent needs a player source");
           if (player.playerPermissionLevel < PlayerPermissionLevel.Operator) return Text.send(player, Text.t(Keys.DEBUG_NO_PERMISSION));
-          this.run(ev.id, player);
+          this.run(ev.id, ev.message.trim(), player);
         });
       },
       { namespaces: ["scoutcamp"] }
     );
   }
-  run(command, player) {
+  run(command, message, player) {
     const build = store.nearest(player.dimension.id, player.location, 32, command === ScriptEvents.SKIP);
+    const layout = Layouts.byId(message) ?? Layouts.first;
     switch (command) {
       case ScriptEvents.KIT:
-        return this.kit(player);
+        return this.kit(player, layout);
       case ScriptEvents.PLAN:
-        this.give(player, Items.PLAN, 1);
+        this.give(player, layout.planItem, 1);
         return Text.send(player, Text.t(Keys.DEBUG_PLAN));
       case ScriptEvents.SKIP:
         if (!build) return Text.send(player, Text.t(Keys.DEBUG_NO_BUILD));
@@ -2134,29 +2394,23 @@ var Debug = class {
     if (!inv) return;
     try {
       for (let left = amount; left > 0; left -= 64) {
-        const rest = inv.addItem(new ItemStack3(itemId, Math.min(left, 64)));
+        const rest = inv.addItem(new ItemStack4(itemId, Math.min(left, 64)));
         if (rest) player.dimension.spawnItem(rest, player.location);
       }
     } catch (e) {
       console.warn(`[scoutcamp] give ${itemId}: ${String(e)}`);
     }
   }
-  // The plan and every material of one small tent; the six long logs lie on the ground around the player
-  kit(player) {
-    const items = [
-      [Items.PLAN, 1],
-      [Items.JOIST, 3],
-      [Items.BOARD, 8],
-      [Items.ROPE, 4],
-      [Items.NAIL, 24],
-      [Items.HAMMER, 1],
-      [Items.LADDER, 3],
-      [Items.ROLLED_TENT, 1],
-      ["minecraft:iron_shovel", 1]
-    ];
-    for (const [id, n] of items) this.give(player, id, n);
-    for (let i = 0; i < 6; i++) {
-      const a = i / 6 * Math.PI * 2;
+  // The plan, the book and every material of one construction; the long logs lie on the ground around the player
+  kit(player, layout) {
+    this.give(player, layout.planItem, 1);
+    this.give(player, Items.GOLDEN_BOOK, 1);
+    this.give(player, Items.HAMMER, 1);
+    this.give(player, "minecraft:iron_shovel", 1);
+    const logs = layout.materials().get(Items.LONG_LOG) ?? 0;
+    for (const [id, n] of layout.materials()) if (id !== Items.LONG_LOG) this.give(player, id, n);
+    for (let i = 0; i < logs; i++) {
+      const a = i / logs * Math.PI * 2;
       carry.spawnGroundLog(
         player.dimension,
         { x: player.location.x + Math.cos(a) * 2.5, y: player.location.y + 0.5, z: player.location.z + Math.sin(a) * 2.5 },
@@ -2169,14 +2423,14 @@ var Debug = class {
 var debug = new Debug();
 
 // src/systems/takedown.ts
-import { world as world7 } from "@minecraft/server";
+import { world as world9 } from "@minecraft/server";
 var Takedown = class {
   start() {
-    world7.afterEvents.entityHitEntity.subscribe((ev) => {
+    world9.afterEvents.entityHitEntity.subscribe((ev) => {
       Safe.guarded("takedown.hit", () => {
-        if (!ev.hitEntity.isValid || ev.hitEntity.typeId !== Entities.TENT) return;
+        if (!ev.hitEntity.isValid || !Entities.isTent(ev.hitEntity.typeId)) return;
         const build = store.all().find((b) => b.data.tentEntity === ev.hitEntity.id);
-        if (!build) return ev.hitEntity.remove();
+        if (!build?.layout.tent) return ev.hitEntity.remove();
         build.remove(build.layout.tent, ev.damagingEntity.typeId === "minecraft:player" ? ev.damagingEntity : void 0);
       });
     });
@@ -2188,8 +2442,8 @@ var takedown = new Takedown();
 var ScoutcampAddon = class {
   started = false;
   start() {
-    world8.afterEvents.worldLoad.subscribe(() => this.startSystems());
-    world8.afterEvents.playerSpawn.subscribe((ev) => {
+    world10.afterEvents.worldLoad.subscribe(() => this.startSystems());
+    world10.afterEvents.playerSpawn.subscribe((ev) => {
       if (ev.initialSpawn) this.welcome(ev.player.id);
     });
   }
@@ -2197,10 +2451,10 @@ var ScoutcampAddon = class {
     if (this.started) return;
     this.started = true;
     Safe.guarded("store.load", () => store.load());
-    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, debug })) Safe.guarded(`${name}.start`, () => sys.start());
+    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, campZone, book, debug })) Safe.guarded(`${name}.start`, () => sys.start());
     console.log("[scoutcamp] started");
   }
-  // First visit: one plan and the welcome message
+  // First visit: the Golden Book, the plan of the first construction and the welcome message
   welcome(playerId) {
     system7.runTimeout(() => {
       Safe.guarded("welcome", () => {
@@ -2208,8 +2462,10 @@ var ScoutcampAddon = class {
         if (!player || player.getDynamicProperty(Props.PLAYER_GOT_PLAN) === true) return;
         const inv = Safe.inventory(player);
         if (!inv) return;
-        const rest = inv.addItem(new ItemStack4(Items.PLAN, 1));
-        if (rest) player.dimension.spawnItem(rest, player.location);
+        for (const id of [Items.GOLDEN_BOOK, Layouts.first.planItem]) {
+          const rest = inv.addItem(new ItemStack5(id, 1));
+          if (rest) player.dimension.spawnItem(rest, player.location);
+        }
         player.setDynamicProperty(Props.PLAYER_GOT_PLAN, true);
         Text.send(player, Text.t(Keys.MSG_WELCOME));
       });

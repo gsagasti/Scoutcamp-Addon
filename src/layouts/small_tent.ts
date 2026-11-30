@@ -5,23 +5,15 @@
 //   v=1  . . . .                          stake at (u=1, v=-1), ladder at (u=-1, v=0) from y=0 to y=2
 //   v=0  B T T B      near arch
 //        u0 u1 u2 u3
-import { BeamPiece } from "../pieces/beam.js";
-import { BoardPiece } from "../pieces/board.js";
-import { HolePiece } from "../pieces/hole.js";
-import { JoistPiece } from "../pieces/joist.js";
-import { LadderPiece } from "../pieces/ladder.js";
-import { LashPiece } from "../pieces/lash.js";
-import { NailPiece } from "../pieces/nail.js";
-import type { Piece } from "../pieces/piece.js";
-import { PostPiece } from "../pieces/post.js";
-import { StakePiece } from "../pieces/stake.js";
+import { Entities, Items } from "../ids.js";
 import { TentPiece } from "../pieces/tent.js";
 import { DeckPx } from "../world/deck_cell.js";
 import type { Dimensions } from "../world/dimensions.js";
-import { Layout } from "./layout.js";
+import { ArchedPlatformLayout } from "./arched_platform.js";
 
-export class SmallTentLayout extends Layout {
+export class SmallTentLayout extends ArchedPlatformLayout {
   public readonly id = "small_tent";
+  public readonly planItem = Items.TENT_PLAN;
   public readonly dims: Dimensions = {
     stake: { u: 1, v: -1, y: 0 },
     footprint: { uMin: 0, uMax: 3, vMin: 0, vMax: 3 },
@@ -35,28 +27,8 @@ export class SmallTentLayout extends Layout {
     ladder: { u: -1, v: 0, ys: [0, 1, 2] },
     deckY: 2,
     floorHeight: 2 + DeckPx.BOARD_TOP / 16,
+    mobFreeRadius: 24,
   };
-  public readonly stake = new StakePiece(this.dims.stake);
-  public readonly tent = new TentPiece(this.dims.floorHeight);
-  public readonly pieces: readonly Piece[];
-
-  constructor() {
-    super();
-    const { corners, footprint: fp, ladder, deckY } = this.dims;
-    const halves = ["a", "b"] as const;
-    this.pieces = [
-      this.stake,
-      ...corners.map((c, i) => new HolePiece(i, c)),
-      ...corners.map((c, i) => new PostPiece(i, c, deckY, c.v === fp.vMin)),
-      ...[fp.vMin, fp.vMax].map((v) => new BeamPiece(v, fp.uMin, fp.uMax, deckY)),
-      ...corners.map((c, i) => new LashPiece(i, c, deckY)),
-      new JoistPiece(0, "center", fp.vMin, fp.vMax, deckY),
-      new JoistPiece(1, "offset", fp.vMin, fp.vMax, deckY),
-      new JoistPiece(3, "center", fp.vMin, fp.vMax, deckY),
-      ...ladder.ys.map((y) => new LadderPiece(ladder.u, ladder.v, y)),
-      ...[0, 1, 2, 3].flatMap((v) => halves.map((h) => new BoardPiece(v, h, fp.uMin, fp.uMax, deckY))),
-      ...[0, 1, 2, 3].flatMap((v) => halves.map((h) => new NailPiece(v, h, fp.uMin, fp.uMax, deckY))),
-      this.tent,
-    ];
-  }
+  public readonly tent = new TentPiece(this.dims, 10, Entities.TENT, Items.ROLLED_TENT);
+  public readonly pieces = this.platformPieces([0, 3]).concat(this.tent);
 }

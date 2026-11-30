@@ -25,6 +25,15 @@
     },
     "scoutcamp_rolled_tent": {
       "textures": "textures/items/rolled_tent"
+    },
+    "scoutcamp_big_tent_plan": {
+      "textures": "textures/items/big_tent_plan"
+    },
+    "scoutcamp_rolled_big_tent": {
+      "textures": "textures/items/rolled_big_tent"
+    },
+    "scoutcamp_golden_book": {
+      "textures": "textures/items/golden_book"
     }
   }
 }

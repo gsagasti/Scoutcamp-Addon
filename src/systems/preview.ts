@@ -4,7 +4,8 @@ import { Inventory } from "../helpers/inventory.js";
 import { Safe } from "../helpers/safe.js";
 import { Sound } from "../helpers/sound.js";
 import { Keys, Text } from "../helpers/text.js";
-import { Items, Particles, Sounds } from "../ids.js";
+import { Particles, Sounds } from "../ids.js";
+import type { Layout } from "../layouts/layout.js";
 import { Layouts } from "../layouts/registry.js";
 import { store } from "../store.js";
 import { Frame } from "../world/frame.js";
@@ -20,24 +21,24 @@ export class Preview {
   }
 
   // Where the stake would go for what the player is looking at (up to 8 blocks): the air block above the targeted block
-  public candidateFrame(player: Player): Frame | undefined {
+  public candidateFrame(player: Player, layout: Layout): Frame | undefined {
     try {
       const hit = player.getBlockFromViewDirection({ maxDistance: 8, includeLiquidBlocks: false, includePassableBlocks: false });
-      return hit && new Frame({ x: hit.block.x, y: hit.block.y + 1, z: hit.block.z }, Frame.facingFromYaw(player.getRotation().y), Layouts.default.dims);
+      return hit && new Frame({ x: hit.block.x, y: hit.block.y + 1, z: hit.block.z }, Frame.facingFromYaw(player.getRotation().y), layout.dims);
     } catch {
       return undefined;
     }
   }
 
-  // The player used the plan: validate again from scratch and stake if the site is good
-  public tryStake(player: Player): void {
-    const frame = this.candidateFrame(player);
+  // The player used a plan: validate again from scratch and stake if the site is good
+  public tryStake(player: Player, layout: Layout): void {
+    const frame = this.candidateFrame(player, layout);
     if (!frame) return this.refuse(player, "no_target");
     const check = this.validator.validate(frame, player.dimension, player);
     if (!check.ok) return this.refuse(player, check.reason ?? "blocked");
-    const build = store.create(Layouts.default, player.dimension.id, frame, player.id);
+    const build = store.create(layout, player.dimension.id, frame, player.id);
     if (!build.place(build.layout.stake, player)) return store.remove(build.data.id);
-    Inventory.consumeHeld(player, Items.PLAN);
+    Inventory.consumeHeld(player, layout.planItem);
     Text.send(player, Text.t(Keys.MSG_STAKED));
   }
 
@@ -48,7 +49,8 @@ export class Preview {
 
   private tick(): void {
     for (const player of world.getAllPlayers()) {
-      if (player.isValid && Safe.mainhand(player)?.typeId === Items.PLAN) this.showFor(player);
+      const layout = player.isValid ? Layouts.byPlan(Safe.mainhand(player)?.typeId ?? "") : undefined;
+      if (layout) this.showFor(player, layout);
       else this.cache.delete(player.id);
     }
   }
@@ -63,9 +65,9 @@ export class Preview {
     return check;
   }
 
-  private showFor(player: Player): void {
-    const frame = this.candidateFrame(player);
-    if (!frame) return Text.actionBar(player, Text.t(Keys.BAR_STEP(Layouts.default.id, 1)));
+  private showFor(player: Player, layout: Layout): void {
+    const frame = this.candidateFrame(player, layout);
+    if (!frame) return Text.actionBar(player, Text.t(Keys.BAR_STEP(layout.id, 1)));
     const check = this.checkCached(player, frame);
     Text.actionBar(player, check.ok ? Text.t(Keys.BAR_PREVIEW_OK) : Text.t(Keys.BAR_PREVIEW_BAD, Text.t(Keys.REASON(check.reason ?? "blocked"))));
     if (system.currentTick % 20 >= 4) return; // the outline is redrawn once a second (the particles live 1.2 s); the bar every 4 ticks

@@ -21,7 +21,7 @@ export const BlockStates = {
 } as const;
 
 export const Items = {
-  PLAN: "scoutcamp:tent_plan",
+  TENT_PLAN: "scoutcamp:tent_plan",
   LONG_LOG: "scoutcamp:long_log",
   JOIST: "scoutcamp:joist",
   BOARD: "scoutcamp:board",
@@ -29,15 +29,23 @@ export const Items = {
   NAIL: "scoutcamp:nail",
   HAMMER: "scoutcamp:hammer",
   ROLLED_TENT: "scoutcamp:rolled_tent",
+  BIG_TENT_PLAN: "scoutcamp:big_tent_plan",
+  ROLLED_BIG_TENT: "scoutcamp:rolled_big_tent",
+  GOLDEN_BOOK: "scoutcamp:golden_book",
   LADDER: "minecraft:ladder",
 } as const;
 
 export type AddonItemId = (typeof Items)[keyof typeof Items];
 
-export const Entities = {
-  GROUND_LOG: "scoutcamp:ground_log",
-  TENT: "scoutcamp:tent",
-} as const;
+export class Entities {
+  public static readonly GROUND_LOG = "scoutcamp:ground_log";
+  public static readonly TENT = "scoutcamp:tent";
+  public static readonly BIG_TENT = "scoutcamp:big_tent";
+
+  public static isTent(typeId: string): boolean {
+    return typeId === Entities.TENT || typeId === Entities.BIG_TENT;
+  }
+}
 
 export const Particles = {
   WHITE: "scoutcamp:mark_white",
@@ -69,9 +77,10 @@ export const Props = {
   NEXT_ID: "scoutcamp:next_id",
   PLAYER_GOT_PLAN: "scoutcamp:got_plan",
   PLAYER_CARRY_SLOT: "scoutcamp:carry_slot",
+  PLAYER_BOOK: "scoutcamp:book", // JSON: constructions finished per layout and unlocked layouts
 } as const;
 
-// /scriptevent ids
+// /scriptevent ids (kit and plan take a layout id as message, default small_tent)
 export const ScriptEvents = {
   KIT: "scoutcamp:kit",
   PLAN: "scoutcamp:plan",

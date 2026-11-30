@@ -17,11 +17,18 @@ item.scoutcamp:hammer=Martillo
 item.scoutcamp:hammer.name=Martillo
 item.scoutcamp:rolled_tent=Carpa enrollada
 item.scoutcamp:rolled_tent.name=Carpa enrollada
+item.scoutcamp:big_tent_plan=Plano de carpa grande
+item.scoutcamp:big_tent_plan.name=Plano de carpa grande
+item.scoutcamp:rolled_big_tent=Carpa grande enrollada
+item.scoutcamp:rolled_big_tent.name=Carpa grande enrollada
+item.scoutcamp:golden_book=Libro de Oro
+item.scoutcamp:golden_book.name=Libro de Oro
 tile.scoutcamp:plan_stake.name=Estaca del plano
 tile.scoutcamp:post.name=Base
 tile.scoutcamp:deck.name=Plataforma
 entity.scoutcamp:ground_log.name=Tronco largo
 entity.scoutcamp:tent.name=Carpa
+entity.scoutcamp:big_tent.name=Carpa grande
 
 ## Barra de acción
 scoutcamp.bar.preview_ok=Lugar correcto · Usá el plano para clavarlo
@@ -33,10 +40,10 @@ scoutcamp.small_tent.bar.step4=Paso 4/10 · Travesaños %s/2 · Usá un tronco l
 scoutcamp.small_tent.bar.step5=Paso 5/10 · Amarres %s/4 · Usá la soga en la punta de cada base
 scoutcamp.small_tent.bar.step6=Paso 6/10 · Clavaderas %s/3 · Usá una clavadera sobre los travesaños
 scoutcamp.small_tent.bar.step7=Paso 7/10 · Escaleras %s/3 · Poné escaleras de mano en las marcas
-scoutcamp.small_tent.bar.step8=Paso 8/10 · Tablas %s/8 · Colocá las tablas sobre las clavaderas
+scoutcamp.small_tent.bar.step8=Paso 8/10 · Tablas %s/8 · Colocá las tablas una tras otra
 scoutcamp.small_tent.bar.step9=Paso 9/10 · Clavado %s/8 · Usá el martillo en cada tabla (3 clavos)
 scoutcamp.small_tent.bar.step10=Paso 10/10 · Carpa · Usá la carpa enrollada sobre la plataforma
-scoutcamp.bar.done=Carpa lista · Poné una cama adentro para dormir
+scoutcamp.small_tent.bar.done=Carpa lista · Poné una cama adentro para dormir
 
 ## Nombres de pasos
 scoutcamp.small_tent.step.1=Plano
@@ -53,11 +60,12 @@ scoutcamp.small_tent.step.10=Carpa
 ## Títulos
 scoutcamp.title.step_done=%s: ¡listo!
 scoutcamp.title.next=Ahora: %s
-scoutcamp.title.finished=¡Carpa terminada!
-scoutcamp.title.finished_sub=Poné una cama adentro para dormir
+scoutcamp.small_tent.title.finished=¡Carpa terminada!
+scoutcamp.small_tent.title.finished_sub=Poné una cama adentro para dormir
+scoutcamp.small_tent.name=Carpa chica
 
 ## Mensajes
-scoutcamp.msg.welcome=Tenés el plano de la carpa elevada. Sostenelo y mirá un terreno plano.
+scoutcamp.msg.welcome=Tenés el Libro de Oro y el plano de la carpa elevada. Sostené el plano y mirá un terreno plano; el libro te ayuda.
 scoutcamp.msg.staked=Plano clavado. Seguí las marcas blancas y la barra de abajo.
 scoutcamp.msg.no_build_near=No hay ninguna obra cerca.
 scoutcamp.msg.wrong_step=Todavía no. Ahora toca: %s.
@@ -70,7 +78,7 @@ scoutcamp.msg.remove_first=No se puede: primero sacá %s.
 scoutcamp.msg.blocked=Hay algo en el medio. Despejá el lugar.
 scoutcamp.msg.has_build=Terminá o cancelá tu otra obra primero.
 scoutcamp.msg.progress=%1$s %2$s
-scoutcamp.msg.status=Paso %1$s/10 · %2$s %3$s
+scoutcamp.msg.status=Paso %1$s · %2$s %3$s
 scoutcamp.msg.status_need=Necesitás: %1$s. Receta: %2$s.
 scoutcamp.msg.plan_returned=Obra cancelada. Recuperaste el plano.
 scoutcamp.msg.log_taken=Levantaste el tronco. Cambiá de casillero para soltarlo.
@@ -78,6 +86,8 @@ scoutcamp.msg.log_dropped=Soltaste el tronco.
 scoutcamp.msg.tent_removed=Carpa desarmada.
 scoutcamp.msg.piece_removed=Sacaste %s.
 scoutcamp.msg.cannot_place_here=No se puede colocar ahí.
+scoutcamp.msg.piece_lost=Algo se llevó %s. El paso vuelve atrás.
+scoutcamp.msg.unlocked=Nueva página en el Libro de Oro: te ganaste el plano de la %s.
 
 ## Motivos de la vista previa
 scoutcamp.reason.unreadable=terreno sin cargar
@@ -111,6 +121,9 @@ scoutcamp.recipe.hammer=2 palos + 1 lingote de hierro
 scoutcamp.recipe.rolled_tent=6 lanas + 2 palos + 1 soga
 scoutcamp.recipe.ladder=7 palos
 scoutcamp.recipe.tent_plan=no se craftea
+scoutcamp.recipe.big_tent_plan=se gana terminando una carpa chica
+scoutcamp.recipe.rolled_big_tent=7 lanas + 2 palos + 1 soga
+scoutcamp.recipe.golden_book=1 libro + 1 pepita de oro
 
 ## Depuración
 scoutcamp.debug.kit=Kit entregado: plano y materiales. Los troncos quedaron en el suelo.
@@ -121,3 +134,43 @@ scoutcamp.debug.reset=Obra borrada.
 scoutcamp.debug.status=Estado: %s
 scoutcamp.debug.no_permission=Solo operadores.
 scoutcamp.debug.no_player=Este comando lo tiene que ejecutar un jugador.
+
+## Carpa grande (tres arcos)
+scoutcamp.big_tent.bar.step1=Paso 1/10 · Plano · Mirá un terreno plano con el plano de la carpa grande en la mano
+scoutcamp.big_tent.bar.step2=Paso 2/10 · Pozos %s/6 · Cavá el suelo en las marcas
+scoutcamp.big_tent.bar.step3=Paso 3/10 · Bases %s/6 · Traé un tronco largo y usalo en un pozo
+scoutcamp.big_tent.bar.step4=Paso 4/10 · Travesaños %s/3 · Usá un tronco largo sobre un arco
+scoutcamp.big_tent.bar.step5=Paso 5/10 · Amarres %s/6 · Usá la soga en la punta de cada base
+scoutcamp.big_tent.bar.step6=Paso 6/10 · Clavaderas %s/3 · Usá una clavadera sobre los tres travesaños
+scoutcamp.big_tent.bar.step7=Paso 7/10 · Escaleras %s/3 · Poné escaleras de mano en las marcas
+scoutcamp.big_tent.bar.step8=Paso 8/10 · Tablas %s/14 · Colocá las tablas una tras otra
+scoutcamp.big_tent.bar.step9=Paso 9/10 · Clavado %s/14 · Usá el martillo en cada tabla (3 clavos)
+scoutcamp.big_tent.bar.step10=Paso 10/10 · Carpa · Usá la carpa grande enrollada sobre la plataforma
+scoutcamp.big_tent.bar.done=Carpa grande lista · Poné una cama adentro para dormir
+scoutcamp.big_tent.step.1=Plano
+scoutcamp.big_tent.step.2=Pozos
+scoutcamp.big_tent.step.3=Bases
+scoutcamp.big_tent.step.4=Travesaños
+scoutcamp.big_tent.step.5=Amarres
+scoutcamp.big_tent.step.6=Clavaderas
+scoutcamp.big_tent.step.7=Escaleras
+scoutcamp.big_tent.step.8=Tablas
+scoutcamp.big_tent.step.9=Clavado
+scoutcamp.big_tent.step.10=Carpa
+scoutcamp.big_tent.title.finished=¡Carpa grande terminada!
+scoutcamp.big_tent.title.finished_sub=Poné una cama adentro para dormir
+scoutcamp.big_tent.name=Carpa grande
+
+## Libro de Oro
+scoutcamp.book.title=Libro de Oro
+scoutcamp.book.intro=El registro de la patrulla. Cada construcción que terminás queda escrita acá y te gana el plano siguiente.
+scoutcamp.book.progress=%1$s: terminada %2$s veces
+scoutcamp.book.locked=%1$s: primero terminá la %2$s
+scoutcamp.book.current=En obra: %1$s · paso %2$s · %3$s
+scoutcamp.book.how_to=Cómo se arma: %s
+scoutcamp.book.step=%1$s. %2$s · usá: %3$s
+scoutcamp.book.step_world=%1$s. %2$s
+scoutcamp.book.materials=Materiales para toda la construcción:
+scoutcamp.book.material=%1$s × %2$s · %3$s
+scoutcamp.book.back=Volver
+scoutcamp.book.close=Cerrar

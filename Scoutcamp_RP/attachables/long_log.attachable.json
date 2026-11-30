@@ -1,0 +1,32 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:attachable": {
+    "description": {
+      "identifier": "scoutcamp:long_log",
+      "materials": {
+        "default": "entity_alphatest",
+        "enchanted": "entity_alphatest_glint"
+      },
+      "textures": {
+        "default": "textures/entity/ground_log",
+        "enchanted": "textures/misc/enchanted_item_glint"
+      },
+      "geometry": {
+        "default": "geometry.scoutcamp.long_log_held"
+      },
+      "animations": {
+        "first_person": "animation.scoutcamp.long_log.first_person",
+        "third_person": "animation.scoutcamp.long_log.third_person"
+      },
+      "scripts": {
+        "animate": [
+          { "first_person": "c.is_first_person" },
+          { "third_person": "!c.is_first_person" }
+        ]
+      },
+      "render_controllers": [
+        "controller.render.scoutcamp.long_log"
+      ]
+    }
+  }
+}

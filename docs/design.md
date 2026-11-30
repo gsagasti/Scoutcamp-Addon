@@ -6,7 +6,7 @@ and the texture generator (`tools/`). The functional spec is `scoutcamp.pdf`.
 
 Target: Minecraft Bedrock 1.26.60+ (installed: 1.26.65), `@minecraft/server` 2.11.0 (stable).
 Manifests: `min_engine_version [1,26,60]`, block/item/entity JSON `format_version "1.26.50"`.
-Namespace: `scoutcamp:`. No experiments. No vanilla file is modified.
+`@minecraft/server-ui` 2.3.0 for the Golden Book forms. Namespace: `scoutcamp:`. No experiments. No vanilla file is modified.
 
 ## Local axes
 
@@ -16,7 +16,8 @@ Fixed when the plan is staked, from the player's cardinal facing:
 - World cell of (u,v,y) = origin + (u-1)*right + (v+1)*forward + (0,y,0).
 - Facing vectors (world x,z): north fwd(0,-1) right(1,0); east fwd(1,0) right(0,1);
   south fwd(0,1) right(-1,0); west fwd(-1,0) right(0,-1).
-- Footprint 4x4: u 0..3, v 0..3. Ladder cells (u=-1, v=0, y=0..2). Validation volume u -1..3, v -1..3, y -1..5.
+- Small tent footprint 4x4: u 0..3, v 0..3; arches at v=0 and v=3. Big tent 4x7: v 0..6, arches at v=0, 3, 6 (6 posts, 3 beams, 7 board rows, joists 7 long). Ladder cells (u=-1, v=0, y=0..2). Validation volume u -1..3, v -1..vMax, y -1..5.
+- Every layout declares `mobFreeRadius` (24 small, 32 big): once finished, hostile mobs spawning naturally within that distance of the platform center are removed.
 
 ## Pieces (ids used in `placed[]`)
 
@@ -31,7 +32,9 @@ Fixed when the plan is staked, from the player's cardinal facing:
 | 7 | `ladder_0..2` | (-1,0,y) | vanilla `minecraft:ladder` – counted from the world |
 | 8 | `board_v{0..3}_a`, `board_v{0..3}_b` | (0..3, v, 2) | deck planks bit a=1, b=2 |
 | 9 | `nail_v{0..3}_a`, `nail_v{0..3}_b` | same as its board | deck nailed bit a=1, b=2 |
-| 10 | `tent` | – | entity `scoutcamp:tent` |
+| 10 | `tent` | – | entity `scoutcamp:tent` (`scoutcamp:big_tent` for the big one) |
+
+Boards and nails are *sequential*: only the first pending piece of the step is marked and placeable. The tent needs no aim: using the rolled tent anywhere near the build is enough.
 
 Corner index i: 0=(u0,v0) 1=(u3,v0) 2=(u0,v3) 3=(u3,v3).
 
@@ -91,6 +94,23 @@ Spawned at the RIDGE: y = deck floor + 3, yaw = build forward + 90 so the ridge 
 triangle, ridge at model y=0, feet at y=-48 px, spanning x -32..32 (4 blocks wide) and z -32..32 (4 blocks long,
 ridge runs along z = local v). Front/back (±z) open. Texture textures/entity/tent.png (olive canvas).
 
+### `scoutcamp:big_tent`
+Same components (type_family also "scoutcamp_tent"), geometry `geometry.scoutcamp.big_tent`: the same shape 7 blocks long
+(canvas z -56..56, ridge -58..58, three pole arches), texture textures/entity/big_tent.png 128x256. Both tent geometries come from
+`tools/gen-tent-geo.mjs` (atlas layout shared with the texture generator in `tools/tent-atlas.mjs`).
+
+### Attachable `scoutcamp:long_log`
+RP only (`attachables/long_log.attachable.json`, format 1.10.0): while the item is held it is drawn as a log instead of the icon.
+Geometry `geometry.scoutcamp.long_log_held` (texture `textures/entity/ground_log`, same UV layout as the ground log; the 64x8x8 cube is
+modelled along x and turned 90° about y at cube level so it lies along z). Two drawn bones:
+- `log_tp` – child of a bone named `body` (pivot [0,24,0]); an attachable bone whose name matches a player bone follows it, so the log
+  rides on the torso, not the swinging arm. Cube x -11.5..-3.5, y 23..31, z -32..32: resting on the right shoulder, 2 blocks over
+  front and back. Visible `!c.is_first_person`.
+- `log_fp` – `"binding": "q.item_slot_to_bone_name(c.item_slot)"` (hand bone), cube centred on its pivot [0,0,0]. Visible
+  `c.is_first_person`. `animation.scoutcamp.long_log.first_person` (loop) places it: position [-6, 2, -8], rotation [0, 0, 0] – tune in game.
+Render controller `controller.render.scoutcamp.long_log` (= simple + `part_visibility`). `scripts.animate`: first_person when
+`c.is_first_person`, third_person (empty loop) otherwise. Materials entity_alphatest / entity_alphatest_glint.
+
 ## Items (BP) – all `format_version "1.26.50"`, `menu_category` `"items"`
 
 | id | max stack | notes |
@@ -103,6 +123,9 @@ ridge runs along z = local v). Front/back (±z) open. Texture textures/entity/te
 | `scoutcamp:nail` | 64 | |
 | `scoutcamp:hammer` | 1 | `minecraft:durability` max_durability 64, hand_equipped |
 | `scoutcamp:rolled_tent` | 1 | |
+| `scoutcamp:big_tent_plan` | 1 | earned, not crafted: handed over by the Golden Book when a small tent is finished |
+| `scoutcamp:rolled_big_tent` | 1 | |
+| `scoutcamp:golden_book` | 1 | using it opens the book form |
 
 Icons: `minecraft:icon` = `scoutcamp_<name>` → RP item_texture.json → textures/items/<name>.png (16x16).
 
@@ -114,6 +137,8 @@ Icons: `minecraft:icon` = `scoutcamp_<name>` → RP item_texture.json → textur
 - rope: shapeless 2 string → 1 rope ; rope_vines: shapeless 3 vine → 1 rope
 - hammer: shaped ["I","S","S"] I=iron_ingot S=stick
 - rolled_tent: shaped ["WWW","WWW","SRS"] W=tag `minecraft:wool`, S=stick, R=scoutcamp:rope
+- rolled_big_tent: shaped ["WWW","WRW","SWS"] (same keys)
+- golden_book: shapeless book + gold_nugget → 1 golden_book (also given on first spawn with the first plan)
 
 ## Particles (RP)
 `scoutcamp:mark_white`, `scoutcamp:mark_green`, `scoutcamp:mark_red`: single billboard particle, size 0.08,
@@ -124,7 +149,7 @@ material `particles_alpha`, tint via `minecraft:particle_appearance_tinting` col
 place wood `dig.wood`; log drop/pickup `hit.wood` (pitch 0.6); lash `leashknot.place`; board `dig.wood` (pitch 1.3);
 nail `random.anvil_use`; step done `random.orb`; tent done `random.levelup`; denied `random.click` (pitch 0.5).
 
-## Text keys (RP texts/en_US.lang, es_ES.lang, es_MX.lang) – canonical list in `src/text.ts`
+## Text keys (RP texts/en_US.lang, es_ES.lang) – canonical list in `src/helpers/text.ts`
 Scripts never contain user-facing strings: every message is `{ translate: key, with: { rawtext: [...] } }`.
 Params are `%s` (single) or `%1$s`, `%2$s` (several).
 
@@ -132,5 +157,18 @@ Params are `%s` (single) or `%1$s`, `%2$s` (several).
 See `docs/guia-codigo.md` (Spanish) for the file-by-file guide. Layers: `helpers/` (Safe, Vec, Text, Sound, Inventory),
 model (`world/` Frame + DeckCell + Dimensions, `pieces/` one class per piece, `layouts/` one class per construction,
 `build.ts`, `store.ts`), `systems/` (one class per game-facing system, each with `start()`), `main.ts` (`ScoutcampAddon`).
-Text keys of steps are per construction: `scoutcamp.<layout id>.step.<n>` and `scoutcamp.<layout id>.bar.step<n>`.
-Saved builds carry `layout` (defaults to `small_tent` for older saves).
+Text keys per construction: `scoutcamp.<layout id>.name`, `.step.<n>`, `.bar.step<n>`, `.bar.done`, `.title.finished`, `.title.finished_sub`.
+Saved builds carry `layout` (defaults to `small_tent` for older saves) and `recorded` (written in the owner's book).
+
+## Progression (Golden Book)
+Player dynamic property `scoutcamp:book` = JSON `{ finished: { <layout id>: n }, unlocked: [<layout id>] }`; `small_tent` is always
+unlocked. The first time a build is finished (`Build.afterChange`, flag `recorded` on the build) the owner's counter goes up and the
+next layout in `Layouts.all` is unlocked: its plan item is added to their inventory with a message. An owner who is offline at that
+moment is caught up on their next spawn (`Progress.catchUp`). The book form (`systems/book.ts`, `ActionFormData`) shows the record,
+the build in progress and one chapter per layout: its steps with the item each one takes, then `Layout.materials()` with recipes.
+
+## Damage that bypasses the player
+`playerBreakBlock` never fires for explosions, pistons, water or `/fill`. Explosions: `beforeEvents.explosion` removes every
+`scoutcamp:` block from the impacted list. Pistons: `afterEvents.pistonActivate` re-syncs the builds at the piston and its attached
+blocks. Everything else: `Builder.audit` every 40 ticks (unfinished builds with players within 48 blocks) and every 400 ticks for
+finished ones; `Build.syncWithWorld` drops the missing pieces, tells the players near (`scoutcamp.msg.piece_lost`) and the step goes back.

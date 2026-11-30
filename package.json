@@ -5,11 +5,11 @@
   "description": "Minecraft Bedrock addon: build an elevated scout tent step by step (prototype)",
   "type": "module",
   "scripts": {
-    "build": "npm run typecheck && esbuild src/main.ts --bundle --format=esm --target=es2022 --external:@minecraft/server --outfile=Scoutcamp_BP/scripts/main.js",
+    "build": "npm run typecheck && esbuild src/main.ts --bundle --format=esm --target=es2022 --external:@minecraft/server --external:@minecraft/server-ui --outfile=Scoutcamp_BP/scripts/main.js",
     "typecheck": "tsc --noEmit",
-    "watch": "esbuild src/main.ts --bundle --format=esm --target=es2022 --external:@minecraft/server --outfile=Scoutcamp_BP/scripts/main.js --watch",
+    "watch": "esbuild src/main.ts --bundle --format=esm --target=es2022 --external:@minecraft/server --external:@minecraft/server-ui --outfile=Scoutcamp_BP/scripts/main.js --watch",
     "textures": "node tools/gen-textures.mjs",
-    "geo": "node tools/gen-deck-geo.mjs",
+    "geo": "node tools/gen-deck-geo.mjs && node tools/gen-tent-geo.mjs",
     "check": "node tools/check-packs.mjs",
     "format": "prettier --write \"src/**/*.ts\"",
     "deploy": "pwsh -File ./deploy.ps1",
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@minecraft/server": "2.11.0",
+    "@minecraft/server-ui": "^2.3.0",
     "esbuild": "^0.25.0",
     "prettier": "^3.10.1",
     "typescript": "^5.6.0"

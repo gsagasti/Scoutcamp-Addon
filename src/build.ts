@@ -4,9 +4,10 @@ import type { Dimension, Player } from "@minecraft/server";
 import { Safe, type CellPos } from "./helpers/safe.js";
 import { Sound } from "./helpers/sound.js";
 import { Keys, Text } from "./helpers/text.js";
-import { Items, Sounds } from "./ids.js";
+import { Sounds } from "./ids.js";
 import type { Layout } from "./layouts/layout.js";
 import type { Piece } from "./pieces/piece.js";
+import { progress } from "./progress.js";
 import { store } from "./store.js";
 import { hud } from "./systems/hud.js";
 import { Frame, type Facing } from "./world/frame.js";
@@ -20,6 +21,7 @@ export interface BuildData {
   owner: string;
   placed: string[];
   complete: boolean;
+  recorded?: boolean; // the owner's Golden Book already counts this construction as finished
   tentEntity?: string;
 }
 
@@ -55,6 +57,12 @@ export class Build {
     else this.placedSet.delete(pieceId);
     this.data.placed = [...this.placedSet];
     return true;
+  }
+
+  // The owner's Golden Book caught up with this finished build (when they were offline at the time)
+  public markRecorded(): void {
+    this.data.recorded = true;
+    store.save(this);
   }
 
   public placedPieces(): Piece[] {
@@ -138,11 +146,9 @@ export class Build {
   // The stake comes out: the plan goes back to the ground and the build is forgotten
   private cancel(actor?: Player): void {
     this.layout.stake.erase(this);
+    this.layout.stake.dropReturns(this);
     const dim = this.dimension();
-    if (dim) {
-      Safe.spawnItem(dim, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
-      Sound.at(dim, this.frame.point(this.layout.stake.center), Sounds.PLACE_WOOD);
-    }
+    if (dim) Sound.at(dim, this.frame.point(this.layout.stake.center), Sounds.PLACE_WOOD);
     store.remove(this.data.id);
     if (actor) Text.send(actor, Text.t(Keys.MSG_PLAN_RETURNED));
   }
@@ -151,7 +157,7 @@ export class Build {
   // cells and the tent entity, so a build that lost track of its pieces still comes out clean.
   public destroy(): void {
     for (const p of [...this.layout.pieces].reverse()) if (this.isPlaced(p.id)) p.erase(this);
-    this.layout.tent.erase(this);
+    this.layout.tent?.erase(this);
     const dim = this.dimension();
     if (dim) {
       for (const c of this.layout.pieces.flatMap((p) => p.cells)) {
@@ -163,13 +169,15 @@ export class Build {
   }
 
   // Compares the saved state with the world. Holes and ladders are counted from the world; other missing
-  // pieces are given up as lost. Unreadable cells leave the build untouched.
+  // pieces (explosions, pistons, water, /fill: anything that bypasses the player) are given up as lost and
+  // the players near are told. Unreadable cells leave the build untouched.
   public syncWithWorld(actor?: Player): boolean {
     const before = this.progress();
     let changed = false;
+    const lost: Piece[] = [];
     for (const piece of this.layout.pieces) {
-      if (this.data.complete && piece !== this.layout.tent) continue; // finished: only the tent can go missing
       if (!piece.countedFromWorld && !this.isPlaced(piece.id)) continue; // not placed and not counted: nothing to read
+      if (piece === this.layout.stake && this.data.complete) continue; // off the ground while the tent stands
       const intact = piece.isIntact(this);
       if (intact === undefined) continue;
       if (piece.countedFromWorld) {
@@ -179,16 +187,17 @@ export class Build {
         if (piece === this.layout.stake && piece.canPlace(this) === "ok" && piece.write(this)) continue;
         if (piece === this.layout.tent) piece.erase(this); // forgets the entity and brings the stake back
         this.setPlaced(piece.id, false);
+        lost.push(piece);
         changed = true;
       }
     }
     // Nothing left in the world and no stake to break: the build is gone, the plan goes back to the ground
     if (this.placedSet.size === 0 || (!this.isPlaced(this.layout.stake.id) && !this.data.complete)) {
-      const dim = this.dimension();
-      if (dim) Safe.spawnItem(dim, Items.PLAN, 1, this.frame.point(this.layout.stake.center));
+      this.layout.stake.dropReturns(this);
       store.remove(this.data.id);
       return true;
     }
+    if (lost.length > 0) hud.announceLost(this, lost);
     if (!changed) return false;
     const after = this.progress();
     const dim = this.dimension();
@@ -211,10 +220,12 @@ export class Build {
     return n;
   }
 
-  // Shared epilogue after any change: keep the complete flag honest, persist, tell the players
+  // Shared epilogue after any change: keep the complete flag honest, persist, tell the players, and the first
+  // time it is finished write it in the owner's Golden Book
   private afterChange(before: StepProgress, actor?: Player): void {
     const justFinished = !this.data.complete && this.progress().step > this.layout.stepCount;
     this.data.complete = this.progress().step > this.layout.stepCount;
+    if (justFinished && !this.data.recorded) this.data.recorded = progress.recordFinished(this.data.owner, this.layout);
     store.save(this);
     if (justFinished) hud.announceFinished(this, actor);
     else hud.announceChange(this, before, actor);
