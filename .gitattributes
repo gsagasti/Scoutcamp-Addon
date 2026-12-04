@@ -1,0 +1,2 @@
+# The esbuild bundle is generated from src/*.ts: keep it out of the language statistics
+Scoutcamp_BP/scripts/main.js linguist-generated=true
