@@ -1,17 +1,8 @@
 // Shared by every construction that stands on an elevated platform of arches: holes, posts, beams, lashings,
 // joists, ladders, boards and nails, in the nine steps of spec section 4. Subclasses add what goes on top.
-import { Vec } from "../helpers/vec.js";
-import { BeamPiece } from "../pieces/beam.js";
-import { BoardPiece } from "../pieces/board.js";
-import { HolePiece } from "../pieces/hole.js";
-import { JoistPiece } from "../pieces/joist.js";
-import { LadderPiece } from "../pieces/ladder.js";
-import { LashPiece } from "../pieces/lash.js";
-import { NailPiece } from "../pieces/nail.js";
-import type { Piece } from "../pieces/piece.js";
-import { PostPiece } from "../pieces/post.js";
-import { StakePiece } from "../pieces/stake.js";
-import { Layout } from "./layout.js";
+import { Vec } from "@/helpers/vec";
+import { BeamPiece, BoardPiece, HolePiece, JoistPiece, LadderPiece, LashPiece, NailPiece, type Piece, PostPiece, StakePiece } from "@/pieces";
+import { Layout } from "@/layouts/layout";
 
 export abstract class ArchedPlatformLayout extends Layout {
   public readonly stake = new StakePiece({ u: 1, v: -1, y: 0 });

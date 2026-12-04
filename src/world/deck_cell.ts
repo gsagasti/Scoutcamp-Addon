@@ -1,8 +1,8 @@
 // The states of one scoutcamp:deck block (the platform layer). Pieces add and remove their contribution;
 // an empty cell becomes air again.
 import { BlockPermutation, type Block } from "@minecraft/server";
-import { Blocks, BlockStates } from "../ids.js";
-import { Frame, type Facing } from "./frame.js";
+import { Blocks, BlockStates } from "@/ids";
+import { Frame, type Facing } from "@/world/frame";
 
 export type JoistState = "none" | "center" | "offset";
 export type JointState = "none" | "vneg" | "vpos"; // post tip, with its half-lap notch facing the outer side (-v or +v)

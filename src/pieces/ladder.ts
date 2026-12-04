@@ -1,9 +1,9 @@
 // A vanilla ladder the player places against the front of a post, in the row of the stake. Counted from the world.
 import { BlockPermutation } from "@minecraft/server";
-import type { Build } from "../build.js";
-import { Blocks, Items } from "../ids.js";
-import type { Facing } from "../world/frame.js";
-import { Piece, type CellRead } from "./piece.js";
+import type { Build } from "@/build";
+import { Blocks, Items } from "@/ids";
+import type { Facing } from "@/world/frame";
+import { Piece, type CellRead } from "@/pieces/piece";
 
 export class LadderPiece extends Piece {
   public readonly kind = "ladder";

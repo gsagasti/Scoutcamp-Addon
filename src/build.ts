@@ -1,16 +1,16 @@
 // One construction in progress: where it stands, which layout it follows, which pieces are placed, and the
 // operations on it (place, remove, sync with the world).
 import type { Dimension, Player } from "@minecraft/server";
-import { Safe, type CellPos } from "./helpers/safe.js";
-import { Sound } from "./helpers/sound.js";
-import { Keys, Text } from "./helpers/text.js";
-import { Sounds } from "./ids.js";
-import type { Layout } from "./layouts/layout.js";
-import type { Piece } from "./pieces/piece.js";
-import { progress } from "./progress.js";
-import { store } from "./store.js";
-import { hud } from "./systems/hud.js";
-import { Frame, type Facing } from "./world/frame.js";
+import { Safe, type CellPos } from "@/helpers/safe";
+import { Sound } from "@/helpers/sound";
+import { Keys, Text } from "@/helpers/text";
+import { Sounds } from "@/ids";
+import type { Layout } from "@/layouts/layout";
+import { type Piece } from "@/pieces";
+import { progress } from "@/progress";
+import { store } from "@/store";
+import { hud } from "@/systems/hud";
+import { Frame, type Facing } from "@/world/frame";
 
 export interface BuildData {
   id: string;
@@ -183,8 +183,12 @@ export class Build {
       if (piece.countedFromWorld) {
         if (this.setPlaced(piece.id, intact)) changed = true;
       } else if (!intact && this.isPlaced(piece.id)) {
-        // The stake is the handle to cancel a build: if something took it away, put it back
-        if (piece === this.layout.stake && piece.canPlace(this) === "ok" && piece.write(this)) continue;
+        // The stake is the handle to cancel a build and the tent only comes down by hand: if something took
+        // them away (/kill, /fill), put them back
+        if ((piece === this.layout.stake || piece === this.layout.tent) && piece.canPlace(this) === "ok" && piece.write(this)) {
+          store.save(this); // a tent that came back has a new entity id
+          continue;
+        }
         if (piece === this.layout.tent) piece.erase(this); // forgets the entity and brings the stake back
         this.setPlaced(piece.id, false);
         lost.push(piece);

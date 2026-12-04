@@ -2,12 +2,12 @@
 // progress) and one chapter per construction with its steps and materials. Opened by using the book item.
 import { world, type Player, type RawMessage } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
-import { Safe } from "../helpers/safe.js";
-import { Keys, Text } from "../helpers/text.js";
-import type { Layout } from "../layouts/layout.js";
-import { Layouts } from "../layouts/registry.js";
-import { progress } from "../progress.js";
-import { store } from "../store.js";
+import { Safe } from "@/helpers/safe";
+import { Keys, Text } from "@/helpers/text";
+import type { Layout } from "@/layouts/layout";
+import { Layouts } from "@/layouts/registry";
+import { progress } from "@/progress";
+import { store } from "@/store";
 
 export class Book {
   // The Builder hands over the use of the book item; here only the owners who missed their entry are caught up

@@ -1,6 +1,6 @@
 // All user-facing text goes through lang keys (RP texts/*.lang). Text only builds and sends RawMessages.
 import type { Player, RawMessage } from "@minecraft/server";
-import { Items } from "../ids.js";
+import { Items } from "@/ids";
 
 export type Arg = string | number | RawMessage;
 
@@ -107,11 +107,6 @@ export class Text {
   public static recipeOf(itemId: string): RawMessage {
     const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
     return Text.t(Keys.RECIPE(short));
-  }
-
-  // "x/y"
-  public static counter(done: number, total: number): string {
-    return `${done}/${total}`;
   }
 
   public static send(player: Player, msg: RawMessage): void {

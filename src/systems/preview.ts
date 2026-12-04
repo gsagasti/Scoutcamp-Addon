@@ -1,16 +1,15 @@
-// Plan preview: the footprint outline while holding the plan, and staking.
 import { system, world, type Player } from "@minecraft/server";
-import { Inventory } from "../helpers/inventory.js";
-import { Safe } from "../helpers/safe.js";
-import { Sound } from "../helpers/sound.js";
-import { Keys, Text } from "../helpers/text.js";
-import { Particles, Sounds } from "../ids.js";
-import type { Layout } from "../layouts/layout.js";
-import { Layouts } from "../layouts/registry.js";
-import { store } from "../store.js";
-import { Frame } from "../world/frame.js";
-import { hud } from "./hud.js";
-import { SiteValidator, type SiteCheck } from "./site_validator.js";
+import { Inventory } from "@/helpers/inventory";
+import { Safe } from "@/helpers/safe";
+import { Sound } from "@/helpers/sound";
+import { Keys, Text } from "@/helpers/text";
+import { Particles, Sounds } from "@/ids";
+import type { Layout } from "@/layouts/layout";
+import { Layouts } from "@/layouts/registry";
+import { store } from "@/store";
+import { Frame } from "@/world/frame";
+import { hud } from "@/systems/hud";
+import { SiteValidator, type SiteCheck } from "@/systems/site_validator";
 
 export class Preview {
   private readonly validator = new SiteValidator();
@@ -34,10 +33,13 @@ export class Preview {
   public tryStake(player: Player, layout: Layout): void {
     const frame = this.candidateFrame(player, layout);
     if (!frame) return this.refuse(player, "no_target");
+
     const check = this.validator.validate(frame, player.dimension, player);
     if (!check.ok) return this.refuse(player, check.reason ?? "blocked");
+
     const build = store.create(layout, player.dimension.id, frame, player.id);
     if (!build.place(build.layout.stake, player)) return store.remove(build.data.id);
+    
     Inventory.consumeHeld(player, layout.planItem);
     Text.send(player, Text.t(Keys.MSG_STAKED));
   }

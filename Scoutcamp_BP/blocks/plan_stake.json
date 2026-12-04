@@ -8,6 +8,9 @@
       }
     },
     "components": {
+      "minecraft:movable": {
+        "movement_type": "immovable"
+      },
       "minecraft:geometry": "geometry.scoutcamp.plan_stake",
       "minecraft:material_instances": {
         "*": {

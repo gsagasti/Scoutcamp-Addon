@@ -325,10 +325,6 @@ var Text = class _Text {
     const short = itemId.includes(":") ? itemId.slice(itemId.indexOf(":") + 1) : itemId;
     return _Text.t(Keys.RECIPE(short));
   }
-  // "x/y"
-  static counter(done, total) {
-    return `${done}/${total}`;
-  }
   static send(player, msg) {
     try {
       player.sendMessage(msg);
@@ -353,6 +349,29 @@ var Text = class _Text {
     }
   }
 };
+
+// src/helpers/vec.ts
+var Vec = class {
+  static floor(v) {
+    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
+  }
+  static key(dimensionId, p) {
+    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
+  }
+  static distance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  }
+  // Integers from a to b, both included
+  static range(a, b) {
+    return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  }
+  static boxesOverlap(a, b) {
+    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
+  }
+};
+
+// src/world/deck_cell.ts
+import { BlockPermutation } from "@minecraft/server";
 
 // src/world/frame.ts
 var Frame = class _Frame {
@@ -430,190 +449,7 @@ var Frame = class _Frame {
   }
 };
 
-// src/pieces/piece.ts
-import { LiquidType } from "@minecraft/server";
-var Piece = class _Piece {
-  constructor(id, step, cells, center) {
-    this.id = id;
-    this.step = step;
-    this.cells = cells;
-    this.center = center;
-  }
-  consumes = void 0;
-  // item used up when placed
-  unitsConsumed = 1;
-  // how many of it (nails: three per board)
-  tool = void 0;
-  // item that must be in hand instead of the consumed one (the hammer)
-  returns = void 0;
-  // item given back when removed
-  // The item to hold to place this piece
-  get heldItem() {
-    return this.tool ?? this.consumes;
-  }
-  countedFromWorld = false;
-  // holes and ladders: the world says whether they are placed
-  sequential = false;
-  // boards and nails: within the step only the first pending one is marked and placeable
-  needsAim = true;
-  // false for the tent: using the item anywhere near the build is enough
-  sound = Sounds.PLACE_WOOD;
-  // Air, or a plant/snow layer that water would wash away
-  static isFree(block) {
-    try {
-      if (block.isAir) return true;
-      if (block.isLiquid || block.typeId.startsWith("scoutcamp:")) return false;
-      return block.canBeDestroyedByLiquidSpread(LiquidType.Water);
-    } catch {
-      return false;
-    }
-  }
-  static setAir(block) {
-    try {
-      block.setType("minecraft:air");
-      return true;
-    } catch (e) {
-      console.warn(`[scoutcamp] setAir: ${String(e)}`);
-      return false;
-    }
-  }
-  // Step used for the disassembly order (nails override this to count with their board)
-  get effectiveStep() {
-    return this.step;
-  }
-  // Pieces that come off together with this one, this one last
-  removedWith(build) {
-    void build;
-    return [this];
-  }
-  // Fractional local box for the particle outline
-  outline() {
-    if (this.cells.length === 0) return void 0;
-    const us = this.cells.map((c) => c.u);
-    const vs = this.cells.map((c) => c.v);
-    const ys = this.cells.map((c) => c.y);
-    return { uMin: Math.min(...us), uMax: Math.max(...us) + 1, vMin: Math.min(...vs), vMax: Math.max(...vs) + 1, yMin: Math.min(...ys), yMax: Math.max(...ys) + 1 };
-  }
-  // All cells read safely; undefined when any of them cannot be read
-  readCells(build) {
-    const dim = build.dimension();
-    if (!dim) return void 0;
-    const out = [];
-    for (const local of this.cells) {
-      const cell = build.frame.cell(local);
-      const block = Safe.block(dim, cell);
-      if (!block) return void 0;
-      out.push({ local, cell, block });
-    }
-    return out;
-  }
-  canPlace(build) {
-    const reads = this.readCells(build);
-    if (!reads) return "unreadable";
-    return reads.every((r) => this.cellIsFree(r, build)) ? "ok" : "blocked";
-  }
-  cellIsFree(r, build) {
-    void build;
-    return _Piece.isFree(r.block);
-  }
-  // Writes the piece into the world. Assumes canPlace returned "ok" in this same tick.
-  write(build) {
-    const reads = this.readCells(build);
-    return reads !== void 0 && reads.map((r) => this.writeCell(r, build)).every(Boolean);
-  }
-  // Removes the piece from the world (all its cells, or only its states where the cell is shared)
-  erase(build) {
-    const reads = this.readCells(build);
-    if (!reads) return false;
-    for (const r of reads) this.eraseCell(r, build);
-    return true;
-  }
-  // undefined = cells unreadable (leave the build alone)
-  isIntact(build) {
-    const reads = this.readCells(build);
-    return reads && reads.every((r) => this.cellIsIntact(r, build));
-  }
-  // Debug "skip": put the piece in no matter what the player did
-  force(build) {
-    return this.canPlace(build) === "ok" && this.write(build);
-  }
-  dropReturns(build) {
-    const dim = build.dimension();
-    if (dim && this.returns) Safe.spawnItem(dim, this.returns, 1, build.frame.point(this.center));
-  }
-};
-
-// src/pieces/tent.ts
-var TentPiece = class extends Piece {
-  // rolledItem: the item that is used up when the tent goes up and comes back when it is taken down
-  constructor(dims, step, entityId, consumes) {
-    const f = dims.footprint;
-    super("tent", step, [], { u: (f.uMin + f.uMax + 1) / 2, v: (f.vMin + f.vMax + 1) / 2, y: dims.floorHeight + 1 });
-    this.dims = dims;
-    this.entityId = entityId;
-    this.consumes = consumes;
-    this.returns = consumes;
-  }
-  kind = "tent";
-  needsAim = false;
-  returns;
-  // The entity sits at the ridge, 3 blocks above the floor, so its small hitbox never covers the bed or the boards
-  ridge(build) {
-    return build.frame.platformCenter(this.dims.floorHeight + 3);
-  }
-  // No cells: the marks outline the floor instead
-  outline() {
-    const f = this.dims.footprint;
-    return { uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: this.dims.floorHeight, yMax: this.dims.floorHeight };
-  }
-  canPlace(build) {
-    const dim = build.dimension();
-    if (!dim || !Safe.block(dim, this.ridge(build))) return "unreadable";
-    return this.isIntact(build) ? "blocked" : "ok";
-  }
-  write(build) {
-    const dim = build.dimension();
-    if (!dim) return false;
-    const yaw = Frame.yawOf(build.data.facing);
-    try {
-      const entity = dim.spawnEntity(this.entityId, this.ridge(build), { initialRotation: yaw });
-      entity.setRotation({ x: 0, y: yaw });
-      build.data.tentEntity = entity.id;
-    } catch (e) {
-      console.warn(`[scoutcamp] spawn tent: ${String(e)}`);
-      return false;
-    }
-    build.layout.stake.erase(build);
-    return true;
-  }
-  erase(build) {
-    try {
-      if (build.data.tentEntity) Safe.entity(build.data.tentEntity)?.remove();
-    } catch {
-    }
-    build.data.tentEntity = void 0;
-    if (build.layout.stake.canPlace(build) === "ok") build.layout.stake.write(build);
-    return true;
-  }
-  isIntact(build) {
-    return build.data.tentEntity !== void 0 && Safe.entity(build.data.tentEntity)?.typeId === this.entityId;
-  }
-  dropReturns(build) {
-    const dim = build.dimension();
-    if (dim) Safe.spawnItem(dim, this.returns, 1, build.frame.platformCenter(this.dims.floorHeight + 1));
-  }
-  writeCell() {
-    return true;
-  }
-  eraseCell() {
-  }
-  cellIsIntact() {
-    return true;
-  }
-};
-
 // src/world/deck_cell.ts
-import { BlockPermutation } from "@minecraft/server";
 var DeckPx = { BEAM_BOTTOM: 1, BEAM_TOP: 7, JOIST_TOP: 12, BOARD_TOP: 16, NAIL_TOP: 17 };
 var DeckCell = class _DeckCell {
   constructor(joint, beam, lashed, joist, planks, nailed, facing) {
@@ -703,26 +539,6 @@ var DeckCell = class _DeckCell {
   }
 };
 
-// src/helpers/vec.ts
-var Vec = class {
-  static floor(v) {
-    return { x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) };
-  }
-  static key(dimensionId, p) {
-    return `${dimensionId}|${p.x}|${p.y}|${p.z}`;
-  }
-  static distance(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  }
-  // Integers from a to b, both included
-  static range(a, b) {
-    return Array.from({ length: b - a + 1 }, (_, i) => a + i);
-  }
-  static boxesOverlap(a, b) {
-    return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.y <= b.max.y && a.max.y >= b.min.y && a.min.z <= b.max.z && a.max.z >= b.min.z;
-  }
-};
-
 // src/systems/carry.ts
 import { ItemLockMode, ItemStack as ItemStack2, system as system2, world as world2 } from "@minecraft/server";
 
@@ -786,13 +602,6 @@ var Carry = class _Carry {
     if (!this.isCarrying(player) || slot === void 0 || !inv || !_Carry.setItem(inv, slot, void 0)) return false;
     this.clearCarry(player);
     return true;
-  }
-  // Puts a locked log into the selected slot when it is empty and the player carries nothing
-  giveCarriedLog(player) {
-    const inv = Safe.inventory(player);
-    const selected = _Carry.selectedSlot(player);
-    if (!inv || selected === void 0 || this.liveCarrySlot(player, inv) !== void 0 || _Carry.item(inv, selected) !== void 0) return false;
-    return this.placeCarriedLog(player, inv, selected);
   }
   // Spawns a ground log lying at `location` (feet position), or at the nearest free spot around it so logs never
   // pile up on one another. False when the position cannot be read or the spawn fails; the caller must then
@@ -1054,6 +863,119 @@ var Carry = class _Carry {
   }
 };
 var carry = new Carry();
+
+// src/pieces/piece.ts
+import { LiquidType } from "@minecraft/server";
+var Piece = class _Piece {
+  constructor(id, step, cells, center) {
+    this.id = id;
+    this.step = step;
+    this.cells = cells;
+    this.center = center;
+  }
+  consumes = void 0;
+  // item used up when placed
+  unitsConsumed = 1;
+  // how many of it (nails: three per board)
+  tool = void 0;
+  // item that must be in hand instead of the consumed one (the hammer)
+  returns = void 0;
+  // item given back when removed
+  // The item to hold to place this piece
+  get heldItem() {
+    return this.tool ?? this.consumes;
+  }
+  countedFromWorld = false;
+  // holes and ladders: the world says whether they are placed
+  sequential = false;
+  // boards and nails: within the step only the first pending one is marked and placeable
+  needsAim = true;
+  // false for the tent: using the item anywhere near the build is enough
+  sound = Sounds.PLACE_WOOD;
+  // Air, or a plant/snow layer that water would wash away
+  static isFree(block) {
+    try {
+      if (block.isAir) return true;
+      if (block.isLiquid || block.typeId.startsWith("scoutcamp:")) return false;
+      return block.canBeDestroyedByLiquidSpread(LiquidType.Water);
+    } catch {
+      return false;
+    }
+  }
+  static setAir(block) {
+    try {
+      block.setType("minecraft:air");
+      return true;
+    } catch (e) {
+      console.warn(`[scoutcamp] setAir: ${String(e)}`);
+      return false;
+    }
+  }
+  // Step used for the disassembly order (nails override this to count with their board)
+  get effectiveStep() {
+    return this.step;
+  }
+  // Pieces that come off together with this one, this one last
+  removedWith(build) {
+    void build;
+    return [this];
+  }
+  // Fractional local box for the particle outline
+  outline() {
+    if (this.cells.length === 0) return void 0;
+    const us = this.cells.map((c) => c.u);
+    const vs = this.cells.map((c) => c.v);
+    const ys = this.cells.map((c) => c.y);
+    return { uMin: Math.min(...us), uMax: Math.max(...us) + 1, vMin: Math.min(...vs), vMax: Math.max(...vs) + 1, yMin: Math.min(...ys), yMax: Math.max(...ys) + 1 };
+  }
+  // All cells read safely; undefined when any of them cannot be read
+  readCells(build) {
+    const dim = build.dimension();
+    if (!dim) return void 0;
+    const out = [];
+    for (const local of this.cells) {
+      const cell = build.frame.cell(local);
+      const block = Safe.block(dim, cell);
+      if (!block) return void 0;
+      out.push({ local, cell, block });
+    }
+    return out;
+  }
+  canPlace(build) {
+    const reads = this.readCells(build);
+    if (!reads) return "unreadable";
+    return reads.every((r) => this.cellIsFree(r, build)) ? "ok" : "blocked";
+  }
+  cellIsFree(r, build) {
+    void build;
+    return _Piece.isFree(r.block);
+  }
+  // Writes the piece into the world. Assumes canPlace returned "ok" in this same tick.
+  write(build) {
+    const reads = this.readCells(build);
+    return reads !== void 0 && reads.map((r) => this.writeCell(r, build)).every(Boolean);
+  }
+  // Removes the piece from the world (all its cells, or only its states where the cell is shared)
+  erase(build) {
+    const reads = this.readCells(build);
+    if (!reads) return false;
+    for (const r of reads) this.eraseCell(r, build);
+    return true;
+  }
+  // undefined = cells unreadable (leave the build alone)
+  isIntact(build) {
+    const reads = this.readCells(build);
+    return reads && reads.every((r) => this.cellIsIntact(r, build));
+  }
+  // Debug "skip": put the piece in no matter what the player did
+  force(build) {
+    return this.canPlace(build) === "ok" && this.write(build);
+  }
+  dropReturns(build) {
+    const dim = build.dimension();
+    if (dim && this.returns) Safe.spawnItem(dim, this.returns, 1, build.frame.point(this.center));
+  }
+};
 
 // src/pieces/deck_piece.ts
 var DeckPiece = class extends Piece {
@@ -1331,6 +1253,76 @@ var StakePiece = class extends Piece {
   }
 };
 
+// src/pieces/tent.ts
+var TentPiece = class extends Piece {
+  // rolledItem: the item that is used up when the tent goes up and comes back when it is taken down
+  constructor(dims, step, entityId, consumes) {
+    const f = dims.footprint;
+    super("tent", step, [], { u: (f.uMin + f.uMax + 1) / 2, v: (f.vMin + f.vMax + 1) / 2, y: dims.floorHeight + 1 });
+    this.dims = dims;
+    this.entityId = entityId;
+    this.consumes = consumes;
+    this.returns = consumes;
+  }
+  kind = "tent";
+  needsAim = false;
+  returns;
+  // The entity sits at the ridge, 3 blocks above the floor, so its small hitbox never covers the bed or the boards
+  ridge(build) {
+    return build.frame.platformCenter(this.dims.floorHeight + 3);
+  }
+  // No cells: the marks outline the floor instead
+  outline() {
+    const f = this.dims.footprint;
+    return { uMin: f.uMin, uMax: f.uMax + 1, vMin: f.vMin, vMax: f.vMax + 1, yMin: this.dims.floorHeight, yMax: this.dims.floorHeight };
+  }
+  canPlace(build) {
+    const dim = build.dimension();
+    if (!dim || !Safe.block(dim, this.ridge(build))) return "unreadable";
+    return this.isIntact(build) ? "blocked" : "ok";
+  }
+  write(build) {
+    const dim = build.dimension();
+    if (!dim) return false;
+    const yaw = Frame.yawOf(build.data.facing);
+    try {
+      const standing = dim.getEntities({ type: this.entityId, location: this.ridge(build), maxDistance: 1 })[0];
+      const entity = standing ?? dim.spawnEntity(this.entityId, this.ridge(build), { initialRotation: yaw });
+      entity.setRotation({ x: 0, y: yaw });
+      build.data.tentEntity = entity.id;
+    } catch (e) {
+      console.warn(`[scoutcamp] spawn tent: ${String(e)}`);
+      return false;
+    }
+    build.layout.stake.erase(build);
+    return true;
+  }
+  erase(build) {
+    try {
+      if (build.data.tentEntity) Safe.entity(build.data.tentEntity)?.remove();
+    } catch {
+    }
+    build.data.tentEntity = void 0;
+    if (build.layout.stake.canPlace(build) === "ok") build.layout.stake.write(build);
+    return true;
+  }
+  isIntact(build) {
+    return build.data.tentEntity !== void 0 && Safe.entity(build.data.tentEntity)?.typeId === this.entityId;
+  }
+  dropReturns(build) {
+    const dim = build.dimension();
+    if (dim) Safe.spawnItem(dim, this.returns, 1, build.frame.platformCenter(this.dims.floorHeight + 1));
+  }
+  writeCell() {
+    return true;
+  }
+  eraseCell() {
+  }
+  cellIsIntact() {
+    return true;
+  }
+};
+
 // src/layouts/layout.ts
 var Layout = class {
   // constructions without a tent (a table, a grill) leave it undefined
@@ -1463,9 +1455,6 @@ var Progress = class {
       for (const id of data.unlocked) if (Layouts.byId(id) && !book2.unlocked.includes(id)) book2.unlocked.push(id);
     }
     return book2;
-  }
-  isUnlocked(playerId, layout) {
-    return this.of(playerId).unlocked.includes(layout.id);
   }
   // Finished builds of this player that were not written down yet (they were offline when it happened)
   catchUp(player) {
@@ -1750,7 +1739,10 @@ var Build = class {
       if (piece.countedFromWorld) {
         if (this.setPlaced(piece.id, intact)) changed = true;
       } else if (!intact && this.isPlaced(piece.id)) {
-        if (piece === this.layout.stake && piece.canPlace(this) === "ok" && piece.write(this)) continue;
+        if ((piece === this.layout.stake || piece === this.layout.tent) && piece.canPlace(this) === "ok" && piece.write(this)) {
+          store.save(this);
+          continue;
+        }
         if (piece === this.layout.tent) piece.erase(this);
         this.setPlaced(piece.id, false);
         lost.push(piece);
@@ -2268,9 +2260,6 @@ var Builder = class {
     this.audits++;
     for (const build of store.all()) if ((!build.data.complete || this.audits % 10 === 0) && hud.playersNear(build, 48).length > 0) build.syncWithWorld();
   }
-  nearestBuild(player) {
-    return store.nearest(player.dimension.id, player.location, 14, true);
-  }
   // Both itemUse (air) and playerInteractWithBlock (block) can fire for one click: handle the first only
   handleUse(player, item) {
     if (!item.typeId.startsWith("scoutcamp:") || this.lastUseTick.get(player.id) === system5.currentTick) return;
@@ -2278,7 +2267,7 @@ var Builder = class {
     const layout = Layouts.byPlan(item.typeId);
     if (layout) return preview.tryStake(player, layout);
     if (item.typeId === Items.GOLDEN_BOOK) return book.open(player);
-    const build = this.nearestBuild(player);
+    const build = store.nearest(player.dimension.id, player.location, 14, true);
     if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
     const step = build.progress().step;
     if (step > build.layout.stepCount) return;
@@ -2464,9 +2453,19 @@ var Takedown = class {
         build.remove(build.layout.tent, ev.damagingEntity.typeId === "minecraft:player" ? ev.damagingEntity : void 0);
       });
     });
+    world9.beforeEvents.entityRemove.subscribe((ev) => {
+      Safe.guarded("takedown.removed", () => {
+        if (!Entities.isTent(ev.removedEntity.typeId)) return;
+        const entityId = ev.removedEntity.id;
+        Safe.defer("takedown.restore", () => void store.all().find((b) => b.data.tentEntity === entityId)?.syncWithWorld());
+      });
+    });
   }
 };
 var takedown = new Takedown();
+
+// src/systems/index.ts
+var systems = { carry, builder, preview, hud, breaking, takedown, campZone, book, debug };
 
 // src/main.ts
 var ScoutcampAddon = class {
@@ -2481,10 +2480,10 @@ var ScoutcampAddon = class {
     if (this.started) return;
     this.started = true;
     Safe.guarded("store.load", () => store.load());
-    for (const [name, sys] of Object.entries({ carry, builder, preview, hud, breaking, takedown, campZone, book, debug })) Safe.guarded(`${name}.start`, () => sys.start());
+    for (const [name, sys] of Object.entries(systems)) Safe.guarded(`${name}.start`, () => sys.start());
     console.log("[scoutcamp] started");
   }
-  // First visit: the Golden Book, the plan of the first construction and the welcome message
+  // first time: player recieves the golden book and first tent 
   welcome(playerId) {
     system7.runTimeout(() => {
       Safe.guarded("welcome", () => {

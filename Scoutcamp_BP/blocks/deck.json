@@ -46,6 +46,9 @@
       }
     },
     "components": {
+      "minecraft:movable": {
+        "movement_type": "immovable"
+      },
       "minecraft:geometry": {
         "identifier": "geometry.scoutcamp.deck",
         "bone_visibility": {

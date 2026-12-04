@@ -1,10 +1,10 @@
 // The nails of one board: consumed with the hammer, never returned. For disassembly they count as the board.
-import { Vec } from "../helpers/vec.js";
-import { Items, Sounds } from "../ids.js";
-import { DeckPx } from "../world/deck_cell.js";
-import type { LocalBox } from "../world/dimensions.js";
-import { BoardPiece, type BoardHalf } from "./board.js";
-import { DeckPiece } from "./deck_piece.js";
+import { Vec } from "@/helpers/vec";
+import { Items, Sounds } from "@/ids";
+import { DeckPx } from "@/world/deck_cell";
+import type { LocalBox } from "@/world/dimensions";
+import { BoardPiece, type BoardHalf } from "@/pieces/board";
+import { DeckPiece } from "@/pieces/deck_piece";
 
 export class NailPiece extends DeckPiece {
   public static readonly PER_BOARD = 3;

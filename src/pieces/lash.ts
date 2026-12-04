@@ -1,7 +1,7 @@
 // A square lashing: rope around a post tip and its beam
-import { Items, Sounds } from "../ids.js";
-import type { LocalBox } from "../world/dimensions.js";
-import { DeckPiece } from "./deck_piece.js";
+import { Items, Sounds } from "@/ids";
+import type { LocalBox } from "@/world/dimensions";
+import { DeckPiece } from "@/pieces/deck_piece";
 
 export class LashPiece extends DeckPiece {
   public readonly kind = "lash";

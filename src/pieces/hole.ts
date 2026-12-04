@@ -1,7 +1,7 @@
 // A hole the player digs. "Placed" when the ground cell is air (or already holds this build's post).
-import type { Build } from "../build.js";
-import { Blocks } from "../ids.js";
-import { Piece, type CellRead } from "./piece.js";
+import type { Build } from "@/build";
+import { Blocks } from "@/ids";
+import { Piece, type CellRead } from "@/pieces/piece";
 
 export class HolePiece extends Piece {
   public readonly kind = "hole";

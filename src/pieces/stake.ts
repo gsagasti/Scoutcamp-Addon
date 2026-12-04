@@ -1,9 +1,9 @@
 // The plan stake: first piece of every construction and the handle to cancel it
-import type { Build } from "../build.js";
-import { Safe } from "../helpers/safe.js";
-import { Blocks } from "../ids.js";
-import type { LocalCell } from "../world/dimensions.js";
-import { Piece, type CellRead } from "./piece.js";
+import type { Build } from "@/build";
+import { Safe } from "@/helpers/safe";
+import { Blocks } from "@/ids";
+import type { LocalCell } from "@/world/dimensions";
+import { Piece, type CellRead } from "@/pieces/piece";
 
 export class StakePiece extends Piece {
   public readonly kind = "stake";

@@ -1,9 +1,9 @@
 // A finished tent keeps the camp calm: hostile mobs that would spawn naturally near it are removed at once.
 // Mobs that walk in, spawn eggs and commands are untouched; the bed is still what sets the respawn point.
 import { EntityInitializationCause, world, type Entity } from "@minecraft/server";
-import { Safe } from "../helpers/safe.js";
-import { Vec } from "../helpers/vec.js";
-import { store } from "../store.js";
+import { Safe } from "@/helpers/safe";
+import { Vec } from "@/helpers/vec";
+import { store } from "@/store";
 
 export class CampZone {
   public start(): void {

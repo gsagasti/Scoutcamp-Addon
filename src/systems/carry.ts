@@ -2,10 +2,10 @@
 // in the hands it is an item locked into the selected hotbar slot.
 // Invariant: the other form is always created before the current one is removed.
 import { ItemLockMode, ItemStack, system, world, type Container, type Dimension, type Player, type Vector3 } from "@minecraft/server";
-import { Safe } from "../helpers/safe.js";
-import { Sound } from "../helpers/sound.js";
-import { Keys, Text } from "../helpers/text.js";
-import { Entities, Items, Props, Sounds } from "../ids.js";
+import { Safe } from "@/helpers/safe";
+import { Sound } from "@/helpers/sound";
+import { Keys, Text } from "@/helpers/text";
+import { Entities, Items, Props, Sounds } from "@/ids";
 
 export class Carry {
   private static readonly TICK = 4; // how often the carried slot is checked; stray logs are scanned every 5th time
@@ -49,14 +49,6 @@ export class Carry {
     if (!this.isCarrying(player) || slot === undefined || !inv || !Carry.setItem(inv, slot, undefined)) return false;
     this.clearCarry(player);
     return true;
-  }
-
-  // Puts a locked log into the selected slot when it is empty and the player carries nothing
-  public giveCarriedLog(player: Player): boolean {
-    const inv = Safe.inventory(player);
-    const selected = Carry.selectedSlot(player);
-    if (!inv || selected === undefined || this.liveCarrySlot(player, inv) !== undefined || Carry.item(inv, selected) !== undefined) return false;
-    return this.placeCarriedLog(player, inv, selected);
   }
 
   // Spawns a ground log lying at `location` (feet position), or at the nearest free spot around it so logs never

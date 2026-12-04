@@ -1,8 +1,8 @@
 // Inventory operations on a player, all defensive
 import type { Player } from "@minecraft/server";
-import { Items, Sounds } from "../ids.js";
-import { Safe } from "./safe.js";
-import { Sound } from "./sound.js";
+import { Items, Sounds } from "@/ids";
+import { Safe } from "@/helpers/safe";
+import { Sound } from "@/helpers/sound";
 
 export class Inventory {
   public static count(player: Player, itemId: string): number {

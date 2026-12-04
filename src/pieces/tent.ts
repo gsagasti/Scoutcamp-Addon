@@ -1,10 +1,10 @@
 // The tent: an entity on the finished platform. While it stands the stake is taken off the ground.
 import type { Vector3 } from "@minecraft/server";
-import type { Build } from "../build.js";
-import { Safe } from "../helpers/safe.js";
-import type { Dimensions, LocalBox } from "../world/dimensions.js";
-import { Frame } from "../world/frame.js";
-import { Piece, type PlaceResult } from "./piece.js";
+import type { Build } from "@/build";
+import { Safe } from "@/helpers/safe";
+import type { Dimensions, LocalBox } from "@/world/dimensions";
+import { Frame } from "@/world/frame";
+import { Piece, type PlaceResult } from "@/pieces/piece";
 
 export class TentPiece extends Piece {
   public readonly kind = "tent";
@@ -46,7 +46,9 @@ export class TentPiece extends Piece {
     // The model's ridge runs along its z axis = local v: the open ends face the front (stake and ladder) and the back
     const yaw = Frame.yawOf(build.data.facing);
     try {
-      const entity = dim.spawnEntity(this.entityId, this.ridge(build), { initialRotation: yaw });
+      // A tent already standing at the ridge (its saved id went stale) is taken over instead of doubled
+      const standing = dim.getEntities({ type: this.entityId, location: this.ridge(build), maxDistance: 1 })[0];
+      const entity = standing ?? dim.spawnEntity(this.entityId, this.ridge(build), { initialRotation: yaw });
       entity.setRotation({ x: 0, y: yaw });
       build.data.tentEntity = entity.id;
     } catch (e) {

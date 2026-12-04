@@ -1,8 +1,8 @@
 // Where a construction stands in the world (origin = stake cell, plus facing). Converts local (u, v, y) to world
 // coordinates and back. u = to the player's right, v = forward, y = 0 is the first air block above the ground.
 import type { Vector3 } from "@minecraft/server";
-import type { CellPos } from "../helpers/safe.js";
-import type { Dimensions, LocalBox, LocalCell } from "./dimensions.js";
+import type { CellPos } from "@/helpers/safe";
+import type { Dimensions, LocalBox, LocalCell } from "@/world/dimensions";
 
 export type Facing = "north" | "east" | "south" | "west";
 

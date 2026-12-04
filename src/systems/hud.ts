@@ -1,15 +1,15 @@
 // Everything the player sees and hears about a build: action bar, titles, chat progress, celebration and the
 // particle outlines of pending pieces.
 import { system, world, type Player, type Vector3 } from "@minecraft/server";
-import type { Build, StepProgress } from "../build.js";
-import { Safe } from "../helpers/safe.js";
-import { Sound } from "../helpers/sound.js";
-import { Keys, Text } from "../helpers/text.js";
-import { Vec } from "../helpers/vec.js";
-import { Particles, Sounds } from "../ids.js";
-import { Layouts } from "../layouts/registry.js";
-import type { Piece } from "../pieces/piece.js";
-import { store } from "../store.js";
+import type { Build, StepProgress } from "@/build";
+import { Safe } from "@/helpers/safe";
+import { Sound } from "@/helpers/sound";
+import { Keys, Text } from "@/helpers/text";
+import { Vec } from "@/helpers/vec";
+import { Particles, Sounds } from "@/ids";
+import { Layouts } from "@/layouts/registry";
+import { type Piece } from "@/pieces";
+import { store } from "@/store";
 
 export interface Box {
   readonly min: Vector3;

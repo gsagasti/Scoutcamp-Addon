@@ -1,14 +1,8 @@
-// The big tent: the same platform, 7 cells long, on three arches (v = 0, 3, 6). Unlocked by finishing a small tent.
-//
-//   v=6  B T T B      far arch
-//   v=3  B T T B      middle arch         the joists span the three beams; 7 rows of boards
-//   v=0  B T T B      near arch
-//        u0 u1 u2 u3
-import { Entities, Items } from "../ids.js";
-import { TentPiece } from "../pieces/tent.js";
-import { DeckPx } from "../world/deck_cell.js";
-import type { Dimensions } from "../world/dimensions.js";
-import { ArchedPlatformLayout } from "./arched_platform.js";
+import { Entities, Items } from "@/ids";
+import { TentPiece } from "@/pieces";
+import { DeckPx } from "@/world/deck_cell";
+import type { Dimensions } from "@/world/dimensions";
+import { ArchedPlatformLayout } from "@/layouts/arched_platform";
 
 export class BigTentLayout extends ArchedPlatformLayout {
   public readonly id = "big_tent";

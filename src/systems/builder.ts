@@ -1,21 +1,20 @@
 // Using items on a build: which build, which step, which pending piece the player is aiming at, what gets
 // consumed. Also the periodic audit that keeps the saved state in line with the world.
 import { system, world, type Block, type Dimension, type ItemStack, type Player, type RawMessage, type Vector3 } from "@minecraft/server";
-import type { Build } from "../build.js";
-import { Inventory } from "../helpers/inventory.js";
-import { Safe } from "../helpers/safe.js";
-import { Sound } from "../helpers/sound.js";
-import { Keys, Text } from "../helpers/text.js";
-import { Vec } from "../helpers/vec.js";
-import { Blocks, Items, Sounds } from "../ids.js";
-import { Layouts } from "../layouts/registry.js";
-import { NailPiece } from "../pieces/nail.js";
-import type { Piece } from "../pieces/piece.js";
-import { store } from "../store.js";
-import { book } from "./book.js";
-import { carry } from "./carry.js";
-import { hud } from "./hud.js";
-import { preview } from "./preview.js";
+import type { Build } from "@/build";
+import { Inventory } from "@/helpers/inventory";
+import { Safe } from "@/helpers/safe";
+import { Sound } from "@/helpers/sound";
+import { Keys, Text } from "@/helpers/text";
+import { Vec } from "@/helpers/vec";
+import { Blocks, Items, Sounds } from "@/ids";
+import { Layouts } from "@/layouts/registry";
+import { NailPiece, type Piece } from "@/pieces";
+import { store } from "@/store";
+import { book } from "@/systems/book";
+import { carry } from "@/systems/carry";
+import { hud } from "@/systems/hud";
+import { preview } from "@/systems/preview";
 
 export class Builder {
   private readonly lastUseTick = new Map<string, number>();
@@ -59,27 +58,28 @@ export class Builder {
     for (const build of store.all()) if ((!build.data.complete || this.audits % 10 === 0) && hud.playersNear(build, 48).length > 0) build.syncWithWorld();
   }
 
-  private nearestBuild(player: Player): Build | undefined {
-    return store.nearest(player.dimension.id, player.location, 14, true);
-  }
-
   // Both itemUse (air) and playerInteractWithBlock (block) can fire for one click: handle the first only
   private handleUse(player: Player, item: ItemStack): void {
     if (!item.typeId.startsWith("scoutcamp:") || this.lastUseTick.get(player.id) === system.currentTick) return;
     this.lastUseTick.set(player.id, system.currentTick);
     const layout = Layouts.byPlan(item.typeId);
+     // layout plan
     if (layout) return preview.tryStake(player, layout);
+     // goloden book
     if (item.typeId === Items.GOLDEN_BOOK) return book.open(player);
 
-    const build = this.nearestBuild(player);
+    const build = store.nearest(player.dimension.id, player.location, 14, true);
     if (!build) return this.refuse(player, Text.t(Keys.MSG_NO_BUILD_NEAR));
+
     const step = build.progress().step;
-    if (step > build.layout.stepCount) return;
+    if (step > build.layout.stepCount) return; 
     if (build.layout.stepItem(step) !== item.typeId) return this.refuse(player, Text.t(Keys.MSG_WRONG_STEP, Text.t(Keys.STEP_NAME(build.layout.id, step))));
+    
     const pending = build.pendingPieces(step);
     if (pending.some((p) => p instanceof NailPiece) && Inventory.count(player, Items.NAIL) < NailPiece.PER_BOARD) return this.refuse(player, Text.t(Keys.MSG_NEED_NAILS));
+    
     const candidates = pending.filter((p) => !(p instanceof NailPiece) || build.isPlaced(p.boardId)).slice(0, pending[0]?.sequential ? 1 : undefined);
-    const piece = candidates[0]?.needsAim === false ? candidates[0] : this.pickByAim(player, build, candidates);
+    const piece = candidates[0]?.needsAim === false ? candidates[0] : this.pickByAim(player, build, candidates); // only tent doenst needs aim
     if (!piece) return this.refuse(player, Text.t(Keys.MSG_TOO_FAR));
     this.placeWithMaterials(build, piece, player);
   }

@@ -1,7 +1,5 @@
 // Every identifier shared between the scripts and the packs. Keep in sync with docs/design.md.
 
-export const NS = "scoutcamp";
-
 export const Blocks = {
   STAKE: "scoutcamp:plan_stake",
   POST: "scoutcamp:post",
@@ -34,8 +32,6 @@ export const Items = {
   GOLDEN_BOOK: "scoutcamp:golden_book",
   LADDER: "minecraft:ladder",
 } as const;
-
-export type AddonItemId = (typeof Items)[keyof typeof Items];
 
 export class Entities {
   public static readonly GROUND_LOG = "scoutcamp:ground_log";

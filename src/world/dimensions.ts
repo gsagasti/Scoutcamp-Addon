@@ -1,8 +1,3 @@
-// Local coordinates of a construction and the measurements each construction declares.
-//
-// Local axes (spec section 4), fixed when the plan is staked:
-//   u = to the player's right, v = forward, y = 0 is the first air block above the ground (-1 = ground).
-
 export interface LocalCell {
   readonly u: number;
   readonly v: number;

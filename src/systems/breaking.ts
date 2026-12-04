@@ -1,14 +1,13 @@
 // Breaking rules: pieces come off in reverse order, and the script does the removal itself.
 import { world, type Block, type Player } from "@minecraft/server";
-import type { Build } from "../build.js";
-import { Safe } from "../helpers/safe.js";
-import { Sound } from "../helpers/sound.js";
-import { Keys, Text } from "../helpers/text.js";
-import { Vec } from "../helpers/vec.js";
-import { Sounds } from "../ids.js";
-import { BoardPiece } from "../pieces/board.js";
-import type { Piece } from "../pieces/piece.js";
-import { store } from "../store.js";
+import type { Build } from "@/build";
+import { Safe } from "@/helpers/safe";
+import { Sound } from "@/helpers/sound";
+import { Keys, Text } from "@/helpers/text";
+import { Vec } from "@/helpers/vec";
+import { Sounds } from "@/ids";
+import { BoardPiece, type Piece } from "@/pieces";
+import { store } from "@/store";
 
 export class Breaking {
   public start(): void {

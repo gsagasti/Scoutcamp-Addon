@@ -1,13 +1,13 @@
 // /scriptevent test commands (operators only): scoutcamp:kit [layout] | plan [layout] | skip | reset | status
 // (layout = small_tent by default, or big_tent)
 import { ItemStack, PlayerPermissionLevel, system, type Player } from "@minecraft/server";
-import { Safe } from "../helpers/safe.js";
-import { Keys, Text } from "../helpers/text.js";
-import { Items, ScriptEvents } from "../ids.js";
-import type { Layout } from "../layouts/layout.js";
-import { Layouts } from "../layouts/registry.js";
-import { store } from "../store.js";
-import { carry } from "./carry.js";
+import { Safe } from "@/helpers/safe";
+import { Keys, Text } from "@/helpers/text";
+import { Items, ScriptEvents } from "@/ids";
+import type { Layout } from "@/layouts/layout";
+import { Layouts } from "@/layouts/registry";
+import { store } from "@/store";
+import { carry } from "@/systems/carry";
 
 export class Debug {
   public start(): void {

@@ -1,10 +1,10 @@
 // Decides whether a frame is a valid place for a construction and which cells are in the way
 import { LiquidType, type Block, type Dimension, type Player } from "@minecraft/server";
-import { Safe, type CellPos } from "../helpers/safe.js";
-import { Vec } from "../helpers/vec.js";
-import { store } from "../store.js";
-import type { LocalCell } from "../world/dimensions.js";
-import type { Frame } from "../world/frame.js";
+import { Safe, type CellPos } from "@/helpers/safe";
+import { Vec } from "@/helpers/vec";
+import { store } from "@/store";
+import type { LocalCell } from "@/world/dimensions";
+import type { Frame } from "@/world/frame";
 
 export type Reason = "quota" | "height" | "unreadable" | "uneven" | "undiggable" | "blocked" | "overlap";
 

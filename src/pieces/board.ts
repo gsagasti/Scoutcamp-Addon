@@ -1,11 +1,11 @@
 // A board: half a block wide, running along u on top of the joists. Two per row (halves "a" and "b").
-import type { Build } from "../build.js";
-import { Vec } from "../helpers/vec.js";
-import { Items, Sounds } from "../ids.js";
-import { DeckPx } from "../world/deck_cell.js";
-import type { LocalBox, LocalCell } from "../world/dimensions.js";
-import { DeckPiece } from "./deck_piece.js";
-import type { Piece } from "./piece.js";
+import type { Build } from "@/build";
+import { Vec } from "@/helpers/vec";
+import { Items, Sounds } from "@/ids";
+import { DeckPx } from "@/world/deck_cell";
+import type { LocalBox, LocalCell } from "@/world/dimensions";
+import { DeckPiece } from "@/pieces/deck_piece";
+import type { Piece } from "@/pieces/piece";
 
 export type BoardHalf = "a" | "b";
 

@@ -1,12 +1,12 @@
 // Each player's Golden Book: how many times they finished each construction and which plans they have earned.
 // Finishing a construction unlocks the next one in the registry and hands over its plan.
 import { ItemStack, type Player } from "@minecraft/server";
-import { Safe } from "./helpers/safe.js";
-import { Keys, Text } from "./helpers/text.js";
-import { Props } from "./ids.js";
-import type { Layout } from "./layouts/layout.js";
-import { Layouts } from "./layouts/registry.js";
-import { store } from "./store.js";
+import { Safe } from "@/helpers/safe";
+import { Keys, Text } from "@/helpers/text";
+import { Props } from "@/ids";
+import type { Layout } from "@/layouts/layout";
+import { Layouts } from "@/layouts/registry";
+import { store } from "@/store";
 
 export interface BookData {
   finished: Record<string, number>; // layout id → times finished
@@ -23,10 +23,6 @@ export class Progress {
     if (Safe.isRecord(data.finished)) for (const [id, n] of Object.entries(data.finished)) if (Layouts.byId(id) && Safe.isInt(n)) book.finished[id] = n;
     if (Safe.isStringArray(data.unlocked)) for (const id of data.unlocked) if (Layouts.byId(id) && !book.unlocked.includes(id)) book.unlocked.push(id);
     return book;
-  }
-
-  public isUnlocked(playerId: string, layout: Layout): boolean {
-    return this.of(playerId).unlocked.includes(layout.id);
   }
 
   // Finished builds of this player that were not written down yet (they were offline when it happened)

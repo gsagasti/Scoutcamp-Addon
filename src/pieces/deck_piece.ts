@@ -1,8 +1,8 @@
 // A piece that lives in the platform layer and contributes states to scoutcamp:deck cells
-import type { Build } from "../build.js";
-import { DeckCell, type DeckContribution } from "../world/deck_cell.js";
-import type { LocalCell } from "../world/dimensions.js";
-import { Piece, type CellRead } from "./piece.js";
+import type { Build } from "@/build";
+import { DeckCell, type DeckContribution } from "@/world/deck_cell";
+import type { LocalCell } from "@/world/dimensions";
+import { Piece, type CellRead } from "@/pieces/piece";
 
 export abstract class DeckPiece extends Piece {
   constructor(

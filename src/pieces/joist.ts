@@ -1,9 +1,9 @@
 // A joist: a thinner pole across the beams, along v. "offset" ones sit half a block toward +u of their cell.
-import { Vec } from "../helpers/vec.js";
-import { Items } from "../ids.js";
-import { DeckPx, type JoistState } from "../world/deck_cell.js";
-import type { LocalBox } from "../world/dimensions.js";
-import { DeckPiece } from "./deck_piece.js";
+import { Vec } from "@/helpers/vec";
+import { Items } from "@/ids";
+import { DeckPx, type JoistState } from "@/world/deck_cell";
+import type { LocalBox } from "@/world/dimensions";
+import { DeckPiece } from "@/pieces/deck_piece";
 
 export class JoistPiece extends DeckPiece {
   public readonly kind = "joist";

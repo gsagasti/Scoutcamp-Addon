@@ -1,10 +1,8 @@
-// Base class of every piece. A piece knows its cells, what it consumes and returns, how it is written to and
-// erased from the world, and whether it is still there. The Build drives it; subclasses implement the per-cell work.
 import { LiquidType, type Block } from "@minecraft/server";
-import type { Build } from "../build.js";
-import { Safe, type CellPos } from "../helpers/safe.js";
-import { Sounds, type SoundSpec } from "../ids.js";
-import type { LocalBox, LocalCell } from "../world/dimensions.js";
+import type { Build } from "@/build";
+import { Safe, type CellPos } from "@/helpers/safe";
+import { Sounds, type SoundSpec } from "@/ids";
+import type { LocalBox, LocalCell } from "@/world/dimensions";
 
 export type PieceKind = "stake" | "hole" | "post" | "beam" | "lash" | "joist" | "ladder" | "board" | "nail" | "tent";
 export type PlaceResult = "ok" | "blocked" | "unreadable";

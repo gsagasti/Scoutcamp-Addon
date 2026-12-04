@@ -1,8 +1,6 @@
-// Every construction the addon knows, in the order they are unlocked. A saved build names its layout; a plan
-// item starts the layout that declares it.
-import { BigTentLayout } from "./big_tent.js";
-import type { Layout } from "./layout.js";
-import { SmallTentLayout } from "./small_tent.js";
+import { BigTentLayout } from "@/layouts/big_tent";
+import type { Layout } from "@/layouts/layout";
+import { SmallTentLayout } from "@/layouts/small_tent";
 
 export class Layouts {
   public static readonly first: Layout = new SmallTentLayout();

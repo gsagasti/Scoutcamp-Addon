@@ -1,8 +1,8 @@
 // A beam: a long log lying along u on top of two posts
-import { Vec } from "../helpers/vec.js";
-import { DeckPx } from "../world/deck_cell.js";
-import type { LocalBox } from "../world/dimensions.js";
-import { LogPiece } from "./log_piece.js";
+import { Vec } from "@/helpers/vec";
+import { DeckPx } from "@/world/deck_cell";
+import type { LocalBox } from "@/world/dimensions";
+import { LogPiece } from "@/pieces/log_piece";
 
 export class BeamPiece extends LogPiece {
   public readonly kind = "beam";

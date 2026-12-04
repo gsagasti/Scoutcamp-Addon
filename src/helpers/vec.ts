@@ -1,6 +1,6 @@
 // Small helpers for block coordinates
 import type { Vector3 } from "@minecraft/server";
-import type { CellPos } from "./safe.js";
+import type { CellPos } from "@/helpers/safe";
 
 export class Vec {
   public static floor(v: Vector3): CellPos {

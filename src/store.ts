@@ -1,12 +1,12 @@
 // Persists builds in world dynamic properties and indexes their cells, so any world cell can be traced back
 // to the builds whose pieces occupy it.
-import { Build, type BuildData } from "./build.js";
-import { Safe, type CellPos } from "./helpers/safe.js";
-import { Vec } from "./helpers/vec.js";
-import { Props } from "./ids.js";
-import type { Layout } from "./layouts/layout.js";
-import { Layouts } from "./layouts/registry.js";
-import { Frame } from "./world/frame.js";
+import { Build, type BuildData } from "@/build";
+import { Safe, type CellPos } from "@/helpers/safe";
+import { Vec } from "@/helpers/vec";
+import { Props } from "@/ids";
+import type { Layout } from "@/layouts/layout";
+import { Layouts } from "@/layouts/registry";
+import { Frame } from "@/world/frame";
 
 export class Store {
   private readonly builds = new Map<string, Build>();

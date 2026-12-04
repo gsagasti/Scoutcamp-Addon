@@ -6,11 +6,11 @@
 //   v=0  B T T B      near arch
 //   v=-1 L S . .
 //        u0 u1 u2 u3
-import { Entities, Items } from "../ids.js";
-import { TentPiece } from "../pieces/tent.js";
-import { DeckPx } from "../world/deck_cell.js";
-import type { Dimensions } from "../world/dimensions.js";
-import { ArchedPlatformLayout } from "./arched_platform.js";
+import { Entities, Items } from "@/ids";
+import { TentPiece } from "@/pieces";
+import { DeckPx } from "@/world/deck_cell";
+import type { Dimensions } from "@/world/dimensions";
+import { ArchedPlatformLayout } from "@/layouts/arched_platform";
 
 export class SmallTentLayout extends ArchedPlatformLayout {
   public readonly id = "small_tent";

@@ -1,8 +1,6 @@
 // A construction: its measurements and its pieces in build order. One subclass per construction.
-import type { Piece } from "../pieces/piece.js";
-import type { StakePiece } from "../pieces/stake.js";
-import type { TentPiece } from "../pieces/tent.js";
-import type { Dimensions } from "../world/dimensions.js";
+import { type Piece, type StakePiece, type TentPiece } from "@/pieces";
+import type { Dimensions } from "@/world/dimensions";
 
 export abstract class Layout {
   public abstract readonly id: string; // also the prefix of its text keys: scoutcamp.<id>.step.<n>
