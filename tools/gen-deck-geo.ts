@@ -5,15 +5,44 @@
 // half-lap notch cut from y=1 up on the beam side), beam 1..7, joist 7..12, boards 12..16, nails 16..17.
 // Axis naming: px/nx/pz/nz = the world direction a one-sided piece faces (the post notch); x / z = along that axis.
 //
-// Usage: node tools/gen-deck-geo.mjs
+// Usage: node tools/gen-deck-geo.ts
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+type Vec3 = [number, number, number];
+type Tile = "bark" | "end" | "joist" | "board" | "rope" | "nail";
+type Axis = "x" | "y" | "z";
+type Orientation = "px" | "nx" | "pz" | "nz";
+type Side = "north" | "south" | "east" | "west" | "up" | "down";
+
+interface Face {
+  uv: [number, number];
+  uv_size: [number, number];
+}
+interface Cube {
+  origin: Vec3;
+  size: Vec3;
+  uv: Record<Side, Face>;
+}
+// A cube described for the "+x" orientation, rebuilt for any of the four
+interface Oriented {
+  origin: Vec3;
+  size: Vec3;
+  sideTile: Tile;
+  endTile: Tile;
+  axis: Axis;
+}
+interface Bone {
+  name: string;
+  pivot: Vec3;
+  cubes: Cube[];
+}
 
 const root = join(new URL(".", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), "..");
 const out = join(root, "Scoutcamp_RP", "models", "blocks", "deck.geo.json");
 
 // Atlas deck.png 64x64: bark (0,0) | log end (16,0) | joist (32,0) | board (48,0) | rope (0,16) | nail (16,16)
-const TEX = {
+const TEX: Record<Tile, [number, number]> = {
   bark: [0, 0],
   end: [16, 0],
   joist: [32, 0],
@@ -23,16 +52,16 @@ const TEX = {
 };
 
 // A face uv sampling a w x h region of a 16x16 tile (clamped to the tile)
-function face(tile, w, h) {
+function face(tile: Tile, w: number, h: number): Face {
   const [tx, ty] = TEX[tile];
   return { uv: [tx, ty], uv_size: [Math.min(16, w), Math.min(16, h)] };
 }
 
 // Cube whose faces perpendicular to `axis` (the grain direction) show `endTile`; every other face shows `sideTile`.
 // axis "y" is a vertical log (end grain up/down), "x"/"z" a horizontal one. Plain materials use the same tile twice.
-function cube(origin, size, sideTile, endTile = sideTile, axis = "y") {
+function cube(origin: Vec3, size: Vec3, sideTile: Tile, endTile: Tile = sideTile, axis: Axis = "y"): Cube {
   const [sx, sy, sz] = size;
-  const tileFor = (faceAxis) => (faceAxis === axis ? endTile : sideTile);
+  const tileFor = (faceAxis: Axis): Tile => (faceAxis === axis ? endTile : sideTile);
   return {
     origin,
     size,
@@ -47,14 +76,14 @@ function cube(origin, size, sideTile, endTile = sideTile, axis = "y") {
   };
 }
 
-// A cube described for the "+x" orientation, rebuilt for any of the four. The grain axis turns with it.
-function oriented(origin, size, sideTile, endTile = sideTile, axis = "y") {
+function oriented(origin: Vec3, size: Vec3, sideTile: Tile, endTile: Tile = sideTile, axis: Axis = "y"): Oriented {
   return { origin, size, sideTile, endTile, axis };
 }
-function rotate(c, orientation) {
+
+function rotate(c: Oriented, orientation: Orientation): Cube {
   const [x, y, z] = c.origin;
   const [sx, sy, sz] = c.size;
-  const turned = c.axis === "y" ? "y" : orientation === "px" || orientation === "nx" ? "x" : "z";
+  const turned: Axis = c.axis === "y" ? "y" : orientation === "px" || orientation === "nx" ? "x" : "z";
   switch (orientation) {
     case "px":
       return cube([x, y, z], [sx, sy, sz], c.sideTile, c.endTile, turned);
@@ -65,12 +94,11 @@ function rotate(c, orientation) {
     case "nz": // +x -> -z
       return cube([z, y, -x - sx], [sz, sy, sx], c.sideTile, c.endTile, turned);
   }
-  throw new Error(orientation);
 }
 
-const ORIENTATIONS = ["px", "nx", "pz", "nz"];
-const bones = [];
-function bone(name, cubes) {
+const ORIENTATIONS: Orientation[] = ["px", "nx", "pz", "nz"];
+const bones: Bone[] = [];
+function bone(name: string, cubes: Cube[]): void {
   bones.push({ name, pivot: [0, 0, 0], cubes });
 }
 
